@@ -107,11 +107,15 @@ Flow: Code -> Typecheck -> Local Tests -> Human Review -> Commit
 - `npm run test` must pass before commit is ready
 - Never push automatically
 
-### When Uncertain
+### When Uncertain (HTV)
+
+**HTV = Hypothesis → Test → Validate**
 
 1. Form a hypothesis
 2. Write an empirical test
 3. Learn from results and proceed
+
+Use HTV before TDD when modeling external dependencies (APIs, libraries). Spike with real data first, then write tests based on validated assumptions.
 
 ### Testing Philosophy
 
@@ -162,6 +166,18 @@ Environment variables via `.env` file (gitignored):
 - `DISCORD_GUILD_ID` - Target guild ID
 
 API base: `https://discord.com/api/v10`
+
+### discord-curl.sh
+
+Authenticated curl wrapper for HTV spikes against Discord API:
+
+```bash
+./scripts/discord-curl.sh /channels/1442701987673149501
+./scripts/discord-curl.sh /guilds/761763975817068554/roles
+./scripts/discord-curl.sh /users/@me
+```
+
+Loads token from `.env` automatically, pipes output through `jq`. Run without args for usage.
 
 ## Known Test Channels
 
