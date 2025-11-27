@@ -179,6 +179,12 @@ Authenticated curl wrapper for HTV spikes against Discord API:
 
 Loads token from `.env` automatically, pipes output through `jq`. Run without args for usage.
 
+Record fixtures for tests:
+
+```bash
+./scripts/discord-curl.sh /channels/123 > src/__tests__/fixtures/channel.json
+```
+
 ## Guilds
 
 - `254763091240288256` (The Snake Hole) - Development/testing sandbox
