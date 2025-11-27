@@ -1,0 +1,42 @@
+{
+  "name": "discord-channel-cli",
+  "version": "0.1.0",
+  "description": "Discord channel permission management CLI",
+  "type": "module",
+  "main": "dist/index.js",
+  "bin": {
+    "discord-perms": "dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "dev": "tsc --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
+    "precommit": "npm run typecheck && npm run test",
+    "prepare": "husky"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "keywords": [
+    "discord",
+    "cli",
+    "permissions"
+  ],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@inquirer/prompts": "^8.0.1",
+    "dotenv": "^17.2.3"
+  },
+  "devDependencies": {
+    "@inquirer/testing": "^3.0.1",
+    "@types/jest": "^30.0.0",
+    "@types/node": "^24.10.1",
+    "husky": "^9.1.7",
+    "jest": "^30.2.0",
+    "ts-jest": "^29.4.5",
+    "typescript": "^5.9.3"
+  }
+}

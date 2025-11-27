@@ -6,6 +6,16 @@ Node.js CLI tool for Discord channel permission management using @inquirer/promp
 
 See [docs/ui-spec.md](docs/ui-spec.md) for UI interaction specifications.
 
+## Agent OS
+
+Product documentation lives in `.agent-os/product/`:
+
+- [mission.md](.agent-os/product/mission.md) - Product vision, users, problems, features
+- [mission-lite.md](.agent-os/product/mission-lite.md) - Condensed mission for AI context
+- [tech-stack.md](.agent-os/product/tech-stack.md) - Technical architecture
+- [roadmap.md](.agent-os/product/roadmap.md) - Development phases and progress
+- [decisions.md](.agent-os/product/decisions.md) - Decision log (highest override priority)
+
 ## Project Structure
 
 ```
@@ -107,21 +117,34 @@ Flow: Code -> Typecheck -> Local Tests -> Human Review -> Commit
 
 Tests emerge from the "When Uncertain" workflow. Empirical tests written to validate hypotheses become regression tests that guard those decisions.
 
-**Approach: TDD for logic, spike for UI**
+**Approach: TDD for all code (including UI)**
+
+Terminal UI is testable using `@inquirer/testing` (validated via experiment - see DEC-003).
 
 - TDD for pure functions (permissions, formatting, API parsing)
-- UI wiring that calls @inquirer/prompts is spiked, not TDD'd
+- TDD for UI components using `@inquirer/testing`
 - Every test should trace back to a decision or uncertainty it validated
+
+**UI Testing with @inquirer/testing:**
+
+```typescript
+import { render } from "@inquirer/testing";
+import { select } from "@inquirer/prompts";
+
+let { answer, events, getScreen } = await render(select, { ... });
+events.keypress("down");
+expect(getScreen()).toContain("expected text");
+events.keypress("enter");
+await expect(answer).resolves.toEqual("expected value");
+```
 
 **Focus areas:**
 
 - Permission encoding/decoding (bitfield math is error-prone)
 - API response parsing (external data can't be trusted)
-- Critical user flows (main path validation)
+- UI interactions (selection, filtering, multi-select)
 
 No arbitrary coverage targets.
-
-**Open question:** Can we meaningfully test terminal UI? First task is to empirically test this hypothesis before finalizing the TDD/spike boundary.
 
 ### Refactoring
 
