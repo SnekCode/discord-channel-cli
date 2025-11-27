@@ -107,6 +107,21 @@ Flow: Code -> Typecheck -> Local Tests -> Human Review -> Commit
 - `npm run test` must pass before commit is ready
 - Never push automatically
 
+Review all changes: `git diff`
+
+Review summary template:
+
+```
+| File | Changes | Notes |
+|------|---------|-------|
+| src/foo.ts | New | Brief description |
+| src/bar.ts | +XX lines | What changed |
+
+Code quality:
+- Key patterns used
+- Testing coverage
+```
+
 ### When Uncertain (HTV)
 
 **HTV = Hypothesis → Test → Validate**

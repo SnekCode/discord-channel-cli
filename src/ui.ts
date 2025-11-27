@@ -2,8 +2,60 @@
  * Interactive UI prompts using @inquirer/prompts
  */
 
-import { search, select } from "@inquirer/prompts";
-import type { Channel } from "./api.js";
+import * as readline from "node:readline";
+import { search, select, confirm } from "@inquirer/prompts";
+import type { Channel, Role, PermissionOverwrite } from "./api.js";
+import { PERMISSION_FLAGS, decodePermissions, type PermissionFlag } from "./permissions.js";
+import {
+  createTristatePrompt,
+  type TristateChoice,
+  type TristateResult,
+  type PermissionState,
+} from "./tristate.js";
+
+/**
+ * Wraps a prompt with escape key handling.
+ * When escape is pressed, the prompt is aborted.
+ */
+let withEscapeHandling = <T, C>(
+  promptFn: (config: C, context?: { signal?: AbortSignal }) => Promise<T>,
+  config: C
+): Promise<T> => {
+  let controller = new AbortController();
+
+  // Set up raw mode to capture escape key
+  let wasRaw = process.stdin.isRaw;
+  if (process.stdin.isTTY) {
+    process.stdin.setRawMode(true);
+  }
+
+  let keypressHandler = (_chunk: unknown, key: { name?: string }) => {
+    if (key?.name === "escape") {
+      controller.abort();
+    }
+  };
+
+  // Use readline to get keypress events
+  readline.emitKeypressEvents(process.stdin);
+  process.stdin.on("keypress", keypressHandler);
+
+  let cleanup = () => {
+    process.stdin.removeListener("keypress", keypressHandler);
+    if (process.stdin.isTTY && wasRaw !== undefined) {
+      process.stdin.setRawMode(wasRaw);
+    }
+  };
+
+  return promptFn(config, { signal: controller.signal })
+    .then((result) => {
+      cleanup();
+      return result;
+    })
+    .catch((err) => {
+      cleanup();
+      throw err;
+    });
+};
 
 let getChannelTypeIcon = (type: number): string => {
   switch (type) {
@@ -41,20 +93,91 @@ export let getChannelSelectConfig = (channels: Channel[]) => {
 };
 
 export let promptChannelSelect = (channels: Channel[]) => {
-  return search(getChannelSelectConfig(channels));
+  return withEscapeHandling(search, getChannelSelectConfig(channels));
 };
 
-export type MenuAction = "view" | "change" | "exit";
+export type MenuAction = "view" | "edit" | "change" | "exit";
 
-export let mainMenuConfig = {
-  message: "What would you like to do?",
-  choices: [
+export let getMainMenuConfig = (canEdit: boolean) => {
+  let choices = [
     { name: "View permissions", value: "view" as MenuAction },
+  ];
+
+  if (canEdit) {
+    choices.push({ name: "Edit permissions", value: "edit" as MenuAction });
+  }
+
+  choices.push(
     { name: "Change channel", value: "change" as MenuAction },
-    { name: "Exit", value: "exit" as MenuAction },
-  ],
+    { name: "Exit", value: "exit" as MenuAction }
+  );
+
+  return {
+    message: "What would you like to do?",
+    choices,
+  };
 };
 
-export let promptMainMenu = () => {
-  return select<MenuAction>(mainMenuConfig);
+// Legacy config for tests
+export let mainMenuConfig = getMainMenuConfig(true);
+
+export let promptMainMenu = (canEdit: boolean = true) => {
+  return withEscapeHandling(select, getMainMenuConfig(canEdit)) as Promise<MenuAction>;
+};
+
+export let getRoleSelectConfig = (roles: Role[]) => {
+  let choices = roles.map((role) => ({
+    name: role.name,
+    value: role.id,
+  }));
+
+  return {
+    message: "Select a role:",
+    source: async (input: string | undefined) => {
+      if (!input) return choices;
+      let lower = input.toLowerCase();
+      return choices.filter((c) => c.name.toLowerCase().includes(lower));
+    },
+  };
+};
+
+export let promptRoleSelect = (roles: Role[]) => {
+  return withEscapeHandling(search, getRoleSelectConfig(roles));
+};
+
+export let buildPermissionChoices = (
+  currentOverwrite: PermissionOverwrite | undefined
+): TristateChoice[] => {
+  let allowPerms = currentOverwrite ? decodePermissions(currentOverwrite.allow) : [];
+  let denyPerms = currentOverwrite ? decodePermissions(currentOverwrite.deny) : [];
+
+  return Object.keys(PERMISSION_FLAGS).map((perm) => {
+    let state: PermissionState = "default";
+    if (allowPerms.includes(perm as PermissionFlag)) {
+      state = "allow";
+    } else if (denyPerms.includes(perm as PermissionFlag)) {
+      state = "deny";
+    }
+    return {
+      name: perm,
+      value: perm,
+      state,
+    };
+  });
+};
+
+export let promptPermissionEdit = (
+  roleName: string,
+  channelName: string,
+  currentOverwrite: PermissionOverwrite | undefined
+): Promise<TristateResult> => {
+  let choices = buildPermissionChoices(currentOverwrite);
+  let message = `Edit permissions for ${roleName} on #${channelName}:`;
+  return withEscapeHandling(createTristatePrompt, { message, choices });
+};
+
+export { type TristateResult };
+
+export let promptConfirm = (message: string) => {
+  return withEscapeHandling(confirm, { message, default: false });
 };

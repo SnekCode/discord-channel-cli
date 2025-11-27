@@ -11,12 +11,24 @@ import {
   fetchChannel,
   fetchGuildRoles,
   fetchGuildChannels,
+  fetchBotMember,
+  updateChannelPermissions,
   type ApiConfig,
   type Channel,
   type Role,
+  type BotMember,
 } from "./api.js";
 import { formatChannelHeader, formatPermissionOverwrites } from "./display.js";
-import { promptChannelSelect, promptMainMenu, type MenuAction } from "./ui.js";
+import {
+  promptChannelSelect,
+  promptMainMenu,
+  promptRoleSelect,
+  promptPermissionEdit,
+  promptConfirm,
+  type MenuAction,
+  type TristateResult,
+} from "./ui.js";
+import { encodePermissions, computeChannelPermissions, hasPermission, type PermissionFlag } from "./permissions.js";
 import type { ErrorInfo } from "./types.js";
 
 const EXIT_CODES = {
@@ -39,6 +51,96 @@ let printError = (error: ErrorInfo, debug: boolean): void => {
 let viewPermissions = (channel: Channel, roles: Role[]): void => {
   console.log(formatChannelHeader(channel.name, channel.type, channel.id));
   console.log(formatPermissionOverwrites(channel.permissionOverwrites, roles));
+};
+
+let editPermissions = async (
+  config: ApiConfig,
+  channel: Channel,
+  roles: Role[],
+  debug: boolean
+): Promise<boolean> => {
+  let roleId: string;
+  try {
+    if (debug) console.log("[DEBUG] Prompting for role select...");
+    roleId = await promptRoleSelect(roles);
+    if (debug) console.log(`[DEBUG] Role selected: ${roleId}`);
+  } catch (err) {
+    if (debug) console.log(`[DEBUG] Role select cancelled/error: ${err}`);
+    return false;
+  }
+
+  let role = roles.find((r) => r.id === roleId);
+  let roleName = role?.name ?? roleId;
+
+  let currentOverwrite = channel.permissionOverwrites.find(
+    (o) => o.id === roleId
+  );
+
+  let permResult: TristateResult;
+  try {
+    if (debug) console.log("[DEBUG] Prompting for permission edit...");
+    permResult = await promptPermissionEdit(roleName, channel.name, currentOverwrite);
+    if (debug) console.log(`[DEBUG] Permission edit done: allow=${permResult.allow.length}, deny=${permResult.deny.length}`);
+  } catch (err) {
+    if (debug) console.log(`[DEBUG] Permission edit cancelled/error: ${err}`);
+    return false;
+  }
+
+  let allowBitfield = encodePermissions(permResult.allow as PermissionFlag[]);
+  let denyBitfield = encodePermissions(permResult.deny as PermissionFlag[]);
+
+  console.log(`\nSummary for ${roleName}:`);
+  console.log(`  Allow: ${permResult.allow.length > 0 ? permResult.allow.join(", ") : "(none)"}`);
+  console.log(`  Deny: ${permResult.deny.length > 0 ? permResult.deny.join(", ") : "(none)"}`);
+
+  let confirmed: boolean;
+  try {
+    confirmed = await promptConfirm("Apply these permissions?");
+  } catch {
+    return false;
+  }
+
+  if (!confirmed) {
+    console.log("Cancelled.");
+    return false;
+  }
+
+  if (debug) {
+    console.log(`[DEBUG] PUT /channels/${channel.id}/permissions/${roleId}`);
+    console.log(`[DEBUG] Body: { type: 0, allow: "${allowBitfield}", deny: "${denyBitfield}" }`);
+  }
+
+  let result = await updateChannelPermissions(config, {
+    channelId: channel.id,
+    targetId: roleId,
+    type: 0,
+    allow: allowBitfield,
+    deny: denyBitfield,
+  });
+
+  if (!result.success) {
+    console.error(`Error: ${result.error.message}`);
+    return false;
+  }
+
+  console.log("Permissions updated successfully!");
+  return true;
+};
+
+let canEditChannel = (
+  guildId: string,
+  botMember: BotMember,
+  roles: Role[],
+  channel: Channel
+): boolean => {
+  let effectivePermissions = computeChannelPermissions(
+    guildId,
+    botMember.roles,
+    botMember.userId,
+    roles,
+    channel.permissionOverwrites
+  );
+  return hasPermission(effectivePermissions, "MANAGE_ROLES");
 };
 
 let runInteractive = async (
@@ -70,15 +172,32 @@ let runInteractive = async (
 
   let roles = rolesResult.data;
 
+  if (debug) {
+    console.log(`[DEBUG] Fetching bot member for guild ${guildId}`);
+  }
+
+  let botMemberResult = await fetchBotMember(config, guildId);
+  if (!botMemberResult.success) {
+    printError(botMemberResult.error, debug);
+    return EXIT_CODES.API_ERROR;
+  }
+
+  let botMember = botMemberResult.data;
+
   let currentChannelId: string | undefined;
   let currentChannel: Channel | undefined;
 
   while (true) {
+    if (debug) console.log("[DEBUG] Main loop iteration, currentChannel:", currentChannel?.name ?? "none");
+
     if (!currentChannel) {
       try {
+        if (debug) console.log("[DEBUG] Prompting for channel select...");
         currentChannelId = await promptChannelSelect(channels);
+        if (debug) console.log(`[DEBUG] Channel selected: ${currentChannelId}`);
         currentChannel = channels.find((c) => c.id === currentChannelId);
-      } catch {
+      } catch (err) {
+        if (debug) console.log(`[DEBUG] Channel select cancelled/error: ${err}`);
         return EXIT_CODES.USER_CANCELLED;
       }
     }
@@ -92,24 +211,46 @@ let runInteractive = async (
     viewPermissions(currentChannel, roles);
     console.log();
 
+    let canEdit = canEditChannel(guildId, botMember, roles, currentChannel);
+    if (debug) console.log(`[DEBUG] canEdit for ${currentChannel.name}: ${canEdit}`);
+
     let action: MenuAction;
     try {
-      action = await promptMainMenu();
-    } catch {
-      return EXIT_CODES.USER_CANCELLED;
+      if (debug) console.log("[DEBUG] Prompting for main menu...");
+      action = await promptMainMenu(canEdit);
+      if (debug) console.log(`[DEBUG] Menu action: ${action}`);
+    } catch (err) {
+      if (debug) console.log(`[DEBUG] Main menu cancelled/error: ${err}`);
+      // Escape in main menu goes back to channel select
+      currentChannel = undefined;
+      continue;
     }
 
     switch (action) {
       case "view":
+        if (debug) console.log("[DEBUG] Refreshing channel...");
         let refreshResult = await fetchChannel(config, currentChannel.id);
         if (refreshResult.success) {
           currentChannel = refreshResult.data;
         }
         break;
+      case "edit":
+        if (debug) console.log("[DEBUG] Starting edit flow...");
+        let edited = await editPermissions(config, currentChannel, roles, debug);
+        if (debug) console.log(`[DEBUG] Edit flow returned: ${edited}`);
+        if (edited) {
+          let updatedChannel = await fetchChannel(config, currentChannel.id);
+          if (updatedChannel.success) {
+            currentChannel = updatedChannel.data;
+          }
+        }
+        break;
       case "change":
+        if (debug) console.log("[DEBUG] Changing channel...");
         currentChannel = undefined;
         break;
       case "exit":
+        if (debug) console.log("[DEBUG] Exiting...");
         return EXIT_CODES.SUCCESS;
     }
   }

@@ -101,16 +101,26 @@ export type ApiConfig = {
   token: string;
 };
 
+type RequestOptions = {
+  method?: "GET" | "PUT" | "DELETE";
+  body?: unknown;
+};
+
 let apiRequest = async (
   config: ApiConfig,
-  endpoint: string
+  endpoint: string,
+  options: RequestOptions = {}
 ): Promise<Result<unknown>> => {
+  let { method = "GET", body } = options;
+
   try {
     let response = await fetch(`${API_BASE}${endpoint}`, {
+      method,
       headers: {
         Authorization: `Bot ${config.token}`,
         "Content-Type": "application/json",
       },
+      body: body ? JSON.stringify(body) : undefined,
     });
 
     if (!response.ok) {
@@ -124,6 +134,10 @@ let apiRequest = async (
           body: errorBody,
         }),
       };
+    }
+
+    if (response.status === 204) {
+      return { success: true, data: null };
     }
 
     let data = await response.json();
@@ -184,4 +198,77 @@ export let fetchGuildChannels = async (
   let response = await apiRequest(config, `/guilds/${guildId}/channels`);
   if (!response.success) return response;
   return parseChannelsResponse(response.data);
+};
+
+export type UpdatePermissionParams = {
+  channelId: string;
+  targetId: string;
+  type: 0 | 1;
+  allow: string;
+  deny: string;
+};
+
+export let updateChannelPermissions = async (
+  config: ApiConfig,
+  params: UpdatePermissionParams
+): Promise<Result<null>> => {
+  let { channelId, targetId, type, allow, deny } = params;
+  let response = await apiRequest(
+    config,
+    `/channels/${channelId}/permissions/${targetId}`,
+    {
+      method: "PUT",
+      body: { type, allow, deny },
+    }
+  );
+  if (!response.success) return response;
+  return { success: true, data: null };
+};
+
+export let deleteChannelPermissions = async (
+  config: ApiConfig,
+  channelId: string,
+  targetId: string
+): Promise<Result<null>> => {
+  let response = await apiRequest(
+    config,
+    `/channels/${channelId}/permissions/${targetId}`,
+    { method: "DELETE" }
+  );
+  if (!response.success) return response;
+  return { success: true, data: null };
+};
+
+export type BotMember = {
+  userId: string;
+  roles: string[];
+};
+
+export let fetchBotMember = async (
+  config: ApiConfig,
+  guildId: string
+): Promise<Result<BotMember>> => {
+  // First get the bot's user ID
+  let userResponse = await apiRequest(config, "/users/@me");
+  if (!userResponse.success) return userResponse;
+
+  let userData = userResponse.data as { id: string };
+  let botId = userData.id;
+
+  // Then get the bot's member info
+  let memberResponse = await apiRequest(
+    config,
+    `/guilds/${guildId}/members/${botId}`
+  );
+  if (!memberResponse.success) return memberResponse;
+
+  let memberData = memberResponse.data as { roles: string[] };
+
+  return {
+    success: true,
+    data: {
+      userId: botId,
+      roles: memberData.roles,
+    },
+  };
 };

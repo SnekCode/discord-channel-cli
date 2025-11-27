@@ -78,3 +78,97 @@ export let encodePermissions = (permissions: PermissionFlag[]): string => {
 
   return bitfield.toString();
 };
+
+type PermissionOverwrite = {
+  id: string;
+  type: 0 | 1;
+  allow: string;
+  deny: string;
+};
+
+type Role = {
+  id: string;
+  permissions: string;
+};
+
+/**
+ * Compute effective permissions for a member on a channel.
+ *
+ * Algorithm from Discord docs:
+ * 1. Start with @everyone role permissions
+ * 2. OR together all permissions from the member's roles
+ * 3. If Administrator, return all permissions
+ * 4. Apply channel @everyone overwrite
+ * 5. Apply channel role overwrites (ORed together)
+ * 6. Apply channel member overwrite
+ *
+ * @param guildId - The guild ID (used to find @everyone role)
+ * @param memberRoleIds - Array of role IDs the member has
+ * @param memberId - The member's user ID
+ * @param roles - All guild roles
+ * @param channelOverwrites - Channel permission overwrites
+ * @returns The computed permissions bitfield as a string
+ */
+export let computeChannelPermissions = (
+  guildId: string,
+  memberRoleIds: string[],
+  memberId: string,
+  roles: Role[],
+  channelOverwrites: PermissionOverwrite[]
+): string => {
+  let permissions = 0n;
+
+  // 1. Start with @everyone permissions (role id = guild id)
+  let everyoneRole = roles.find((r) => r.id === guildId);
+  if (everyoneRole) {
+    permissions = BigInt(everyoneRole.permissions);
+  }
+
+  // 2. OR together all member's role permissions
+  for (let roleId of memberRoleIds) {
+    let role = roles.find((r) => r.id === roleId);
+    if (role) {
+      permissions |= BigInt(role.permissions);
+    }
+  }
+
+  // 3. If Administrator, return all permissions
+  if ((permissions & PERMISSION_FLAGS.ADMINISTRATOR) !== 0n) {
+    return "0xFFFFFFFFFFFFFFFF";
+  }
+
+  // 4. Apply channel @everyone overwrite
+  let everyoneOverwrite = channelOverwrites.find((o) => o.id === guildId);
+  if (everyoneOverwrite) {
+    permissions &= ~BigInt(everyoneOverwrite.deny);
+    permissions |= BigInt(everyoneOverwrite.allow);
+  }
+
+  // 5. Apply channel role overwrites (all ORed together)
+  let roleAllow = 0n;
+  let roleDeny = 0n;
+  for (let roleId of memberRoleIds) {
+    let overwrite = channelOverwrites.find((o) => o.id === roleId && o.type === 0);
+    if (overwrite) {
+      roleAllow |= BigInt(overwrite.allow);
+      roleDeny |= BigInt(overwrite.deny);
+    }
+  }
+  permissions &= ~roleDeny;
+  permissions |= roleAllow;
+
+  // 6. Apply channel member overwrite
+  let memberOverwrite = channelOverwrites.find((o) => o.id === memberId && o.type === 1);
+  if (memberOverwrite) {
+    permissions &= ~BigInt(memberOverwrite.deny);
+    permissions |= BigInt(memberOverwrite.allow);
+  }
+
+  return permissions.toString();
+};
+
+export let hasPermission = (permissionsString: string, flag: PermissionFlag): boolean => {
+  let permissions = BigInt(permissionsString);
+  let flagValue = PERMISSION_FLAGS[flag];
+  return (permissions & flagValue) === flagValue;
+};

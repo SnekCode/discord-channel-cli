@@ -5,7 +5,7 @@
  * These tests validate our decoding logic against real Discord data.
  */
 
-import { decodePermissions, PERMISSION_FLAGS } from "../permissions.js";
+import { decodePermissions, computeChannelPermissions, hasPermission, PERMISSION_FLAGS } from "../permissions.js";
 
 describe("permissions", () => {
   describe("decodePermissions", () => {
@@ -56,6 +56,83 @@ describe("permissions", () => {
 
     it("has ADMINISTRATOR defined", () => {
       expect(PERMISSION_FLAGS.ADMINISTRATOR).toBe(8n);
+    });
+  });
+
+  describe("computeChannelPermissions", () => {
+    let guildId = "guild123";
+    let roles = [
+      { id: "guild123", permissions: "1024" }, // @everyone: VIEW_CHANNEL
+      { id: "role1", permissions: "2048" },    // SEND_MESSAGES
+      { id: "role2", permissions: "8" },       // ADMINISTRATOR
+    ];
+
+    it("starts with @everyone permissions", () => {
+      let perms = computeChannelPermissions(guildId, [], "user1", roles, []);
+      expect(hasPermission(perms, "VIEW_CHANNEL")).toBe(true);
+      expect(hasPermission(perms, "SEND_MESSAGES")).toBe(false);
+    });
+
+    it("combines role permissions", () => {
+      let perms = computeChannelPermissions(guildId, ["role1"], "user1", roles, []);
+      expect(hasPermission(perms, "VIEW_CHANNEL")).toBe(true);
+      expect(hasPermission(perms, "SEND_MESSAGES")).toBe(true);
+    });
+
+    it("grants all permissions for administrator", () => {
+      let perms = computeChannelPermissions(guildId, ["role2"], "user1", roles, []);
+      expect(hasPermission(perms, "MANAGE_ROLES")).toBe(true);
+      expect(hasPermission(perms, "ADMINISTRATOR")).toBe(true);
+    });
+
+    it("applies channel @everyone deny overwrite", () => {
+      let overwrites = [
+        { id: "guild123", type: 0 as const, allow: "0", deny: "1024" }, // deny VIEW_CHANNEL
+      ];
+      let perms = computeChannelPermissions(guildId, [], "user1", roles, overwrites);
+      expect(hasPermission(perms, "VIEW_CHANNEL")).toBe(false);
+    });
+
+    it("applies channel @everyone allow overwrite", () => {
+      let overwrites = [
+        { id: "guild123", type: 0 as const, allow: "2048", deny: "0" }, // allow SEND_MESSAGES
+      ];
+      let perms = computeChannelPermissions(guildId, [], "user1", roles, overwrites);
+      expect(hasPermission(perms, "SEND_MESSAGES")).toBe(true);
+    });
+
+    it("applies channel role overwrites", () => {
+      let overwrites = [
+        { id: "role1", type: 0 as const, allow: "0", deny: "2048" }, // deny SEND_MESSAGES for role1
+      ];
+      let perms = computeChannelPermissions(guildId, ["role1"], "user1", roles, overwrites);
+      expect(hasPermission(perms, "SEND_MESSAGES")).toBe(false);
+    });
+
+    it("applies member overwrites last", () => {
+      let overwrites = [
+        { id: "guild123", type: 0 as const, allow: "0", deny: "1024" }, // deny VIEW_CHANNEL for everyone
+        { id: "user1", type: 1 as const, allow: "1024", deny: "0" },    // allow VIEW_CHANNEL for user
+      ];
+      let perms = computeChannelPermissions(guildId, [], "user1", roles, overwrites);
+      expect(hasPermission(perms, "VIEW_CHANNEL")).toBe(true);
+    });
+  });
+
+  describe("hasPermission", () => {
+    it("returns true when permission is set", () => {
+      expect(hasPermission("1024", "VIEW_CHANNEL")).toBe(true);
+    });
+
+    it("returns false when permission is not set", () => {
+      expect(hasPermission("0", "VIEW_CHANNEL")).toBe(false);
+    });
+
+    it("works with multiple permissions", () => {
+      // 1024 + 2048 = 3072
+      expect(hasPermission("3072", "VIEW_CHANNEL")).toBe(true);
+      expect(hasPermission("3072", "SEND_MESSAGES")).toBe(true);
+      expect(hasPermission("3072", "ADMINISTRATOR")).toBe(false);
     });
   });
 });
