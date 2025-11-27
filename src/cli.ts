@@ -6,8 +6,10 @@ import { Result, ErrorInfo, ERROR_CODES } from "./types.js";
 import type { ApiConfig } from "./api.js";
 
 export type CliArgs = {
-  channelId: string;
+  channelId?: string;
+  guildId?: string;
   debug: boolean;
+  interactive: boolean;
 };
 
 let makeError = (
@@ -22,28 +24,30 @@ let makeError = (
 export let parseArgs = (argv: string[]): Result<CliArgs> => {
   let args = argv.slice(2);
   let channelId: string | undefined;
+  let guildId: string | undefined;
   let debug = false;
+  let interactive = false;
 
-  for (let arg of args) {
+  for (let i = 0; i < args.length; i++) {
+    let arg = args[i];
     if (arg === "--debug") {
       debug = true;
-    } else if (!channelId) {
+    } else if (arg === "-i" || arg === "--interactive") {
+      interactive = true;
+    } else if (arg === "--guild" && i + 1 < args.length) {
+      guildId = args[++i];
+    } else if (!channelId && !arg.startsWith("-")) {
       channelId = arg;
     }
   }
 
   if (!channelId) {
-    return {
-      success: false,
-      error: makeError("Missing channel ID argument", {
-        usage: "discord-perms <channel-id> [--debug]",
-      }),
-    };
+    interactive = true;
   }
 
   return {
     success: true,
-    data: { channelId, debug },
+    data: { channelId, guildId, debug, interactive },
   };
 };
 

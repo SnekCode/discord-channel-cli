@@ -18,6 +18,7 @@ export type Channel = {
   name: string;
   type: number;
   guildId: string;
+  position: number;
   permissionOverwrites: PermissionOverwrite[];
 };
 
@@ -58,6 +59,7 @@ export let parseChannelResponse = (data: unknown): Result<Channel> => {
       name: String(raw.name),
       type: Number(raw.type),
       guildId: String(raw.guild_id ?? ""),
+      position: Number(raw.position ?? 0),
       permissionOverwrites: parsePermissionOverwrites(raw.permission_overwrites),
     },
   };
@@ -153,4 +155,33 @@ export let fetchGuildRoles = async (
   let response = await apiRequest(config, `/guilds/${guildId}/roles`);
   if (!response.success) return response;
   return parseRolesResponse(response.data);
+};
+
+export let parseChannelsResponse = (data: unknown): Result<Channel[]> => {
+  if (!Array.isArray(data)) {
+    return {
+      success: false,
+      error: makeError("Invalid channels response: expected array", { received: data }),
+    };
+  }
+
+  let channels = data.map((item) => ({
+    id: String(item.id),
+    name: String(item.name),
+    type: Number(item.type),
+    guildId: String(item.guild_id ?? ""),
+    position: Number(item.position ?? 0),
+    permissionOverwrites: parsePermissionOverwrites(item.permission_overwrites),
+  }));
+
+  return { success: true, data: channels };
+};
+
+export let fetchGuildChannels = async (
+  config: ApiConfig,
+  guildId: string
+): Promise<Result<Channel[]>> => {
+  let response = await apiRequest(config, `/guilds/${guildId}/channels`);
+  if (!response.success) return response;
+  return parseChannelsResponse(response.data);
 };

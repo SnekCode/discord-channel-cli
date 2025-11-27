@@ -1,0 +1,197 @@
+[
+  {
+    "id": "254763091240288256",
+    "type": 0,
+    "last_message_id": "1396265420654248098",
+    "flags": 0,
+    "guild_id": "254763091240288256",
+    "name": "general",
+    "parent_id": null,
+    "rate_limit_per_user": 0,
+    "topic": null,
+    "position": 0,
+    "permission_overwrites": [
+      {
+        "id": "254763091240288256",
+        "type": 0,
+        "allow": "0",
+        "deny": "268435472"
+      }
+    ],
+    "nsfw": false
+  },
+  {
+    "id": "254763091240288257",
+    "type": 2,
+    "last_message_id": null,
+    "flags": 0,
+    "guild_id": "254763091240288256",
+    "name": "General",
+    "parent_id": null,
+    "rate_limit_per_user": 0,
+    "bitrate": 64000,
+    "user_limit": 0,
+    "rtc_region": null,
+    "position": 0,
+    "permission_overwrites": [
+      {
+        "id": "254763091240288256",
+        "type": 0,
+        "allow": "33554432",
+        "deny": "0"
+      }
+    ],
+    "nsfw": false
+  },
+  {
+    "id": "254763341837369345",
+    "type": 2,
+    "last_message_id": null,
+    "flags": 0,
+    "guild_id": "254763091240288256",
+    "name": "Survival Games",
+    "parent_id": null,
+    "rate_limit_per_user": 0,
+    "bitrate": 64000,
+    "user_limit": 0,
+    "rtc_region": null,
+    "position": 1,
+    "permission_overwrites": [
+      {
+        "id": "198943590938836992",
+        "type": 1,
+        "allow": "833617936",
+        "deny": "0"
+      },
+      {
+        "id": "254763800543232000",
+        "type": 0,
+        "allow": "598736912",
+        "deny": "0"
+      },
+      {
+        "id": "254763091240288256",
+        "type": 0,
+        "allow": "36700160",
+        "deny": "834666513"
+      }
+    ],
+    "nsfw": false
+  },
+  {
+    "id": "267486660709711872",
+    "type": 2,
+    "last_message_id": null,
+    "flags": 0,
+    "guild_id": "254763091240288256",
+    "name": "AFK",
+    "parent_id": null,
+    "rate_limit_per_user": 0,
+    "bitrate": 64000,
+    "user_limit": 0,
+    "rtc_region": null,
+    "position": 3,
+    "permission_overwrites": [
+      {
+        "id": "254763091240288256",
+        "type": 0,
+        "allow": "0",
+        "deny": "33554432"
+      }
+    ],
+    "nsfw": false
+  },
+  {
+    "id": "287441231355838474",
+    "type": 2,
+    "last_message_id": null,
+    "flags": 0,
+    "guild_id": "254763091240288256",
+    "name": "Medieval Engineers",
+    "parent_id": null,
+    "rate_limit_per_user": 0,
+    "bitrate": 64000,
+    "user_limit": 0,
+    "rtc_region": null,
+    "position": 2,
+    "permission_overwrites": [],
+    "nsfw": false
+  },
+  {
+    "id": "391145972668825602",
+    "type": 2,
+    "last_message_id": null,
+    "flags": 0,
+    "guild_id": "254763091240288256",
+    "name": "Secret-Room",
+    "parent_id": null,
+    "rate_limit_per_user": 0,
+    "bitrate": 64000,
+    "user_limit": 0,
+    "rtc_region": null,
+    "position": 4,
+    "permission_overwrites": [
+      {
+        "id": "254763871103877120",
+        "type": 0,
+        "allow": "871367697",
+        "deny": "0"
+      },
+      {
+        "id": "254763091240288256",
+        "type": 0,
+        "allow": "35651584",
+        "deny": "806355985"
+      }
+    ],
+    "nsfw": false
+  },
+  {
+    "id": "738231256197627975",
+    "type": 0,
+    "last_message_id": "1375899953226060010",
+    "flags": 0,
+    "guild_id": "254763091240288256",
+    "name": "testing",
+    "parent_id": null,
+    "rate_limit_per_user": 0,
+    "topic": null,
+    "position": 1,
+    "permission_overwrites": [
+      {
+        "id": "254763871103877120",
+        "type": 0,
+        "allow": "1024",
+        "deny": "0"
+      },
+      {
+        "id": "254763091240288256",
+        "type": 0,
+        "allow": "0",
+        "deny": "1024"
+      }
+    ],
+    "nsfw": false
+  },
+  {
+    "id": "1396263492381839513",
+    "type": 0,
+    "last_message_id": "1396302570401562765",
+    "flags": 0,
+    "guild_id": "254763091240288256",
+    "name": "newsautomation",
+    "parent_id": null,
+    "rate_limit_per_user": 0,
+    "topic": null,
+    "position": 2,
+    "permission_overwrites": [
+      {
+        "id": "254763091240288256",
+        "type": 0,
+        "allow": "0",
+        "deny": "1024"
+      }
+    ],
+    "nsfw": false
+  }
+]

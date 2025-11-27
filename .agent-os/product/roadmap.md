@@ -9,12 +9,14 @@
 
 - [x] Project scaffolding (package.json, tsconfig, types) `XS`
 - [x] Documentation (CLAUDE.md, ui-spec.md) `S`
-- [ ] Experiment: Terminal UI testability `S`
-- [ ] src/config.ts - Environment and CLI arg parsing `S`
-- [ ] src/permissions.ts - Bitfield encoding/decoding `S`
-- [ ] src/api.ts - Discord API wrapper `M`
+- [x] Experiment: Terminal UI testability `S`
+- [x] src/permissions.ts - Bitfield encoding/decoding `S`
+- [x] src/api.ts - Discord API wrapper `M`
+- [x] src/cli.ts - Environment and CLI arg parsing `S`
+- [x] src/display.ts - Terminal output formatting `S`
+- [x] View permissions feature (non-interactive) `S`
 - [ ] src/ui.ts - Inquirer prompts (fuzzy select, multi-select) `M`
-- [ ] src/index.ts - Main menu and flows `M`
+- [ ] src/index.ts - Interactive shell and main menu `M`
 
 ### Dependencies
 
@@ -29,9 +31,9 @@
 
 ### Features
 
-- [ ] Comprehensive error handling with Result pattern `S`
-- [ ] Debug mode (--debug flag) with request/response logging `S`
-- [ ] Semantic exit codes `XS`
+- [x] Comprehensive error handling with Result pattern `S`
+- [x] Debug mode (--debug flag) with request/response logging `S`
+- [x] Semantic exit codes `XS`
 - [ ] Input validation and user feedback `S`
 - [ ] Permission inheritance display (show effective permissions) `M`
 

@@ -15,6 +15,7 @@ describe("cli", () => {
       if (result.success) {
         expect(result.data.channelId).toBe("254763091240288256");
         expect(result.data.debug).toBe(false);
+        expect(result.data.interactive).toBe(false);
       }
     });
 
@@ -27,13 +28,32 @@ describe("cli", () => {
       }
     });
 
-    it("returns error when channel ID missing", () => {
+    it("enters interactive mode when no channel ID provided", () => {
       let result = parseArgs(["node", "cli.js"]);
 
-      expect(result.success).toBe(false);
-      if (!result.success) {
-        expect(result.error.code).toBe("CONFIG_ERROR");
-        expect(result.error.message).toContain("channel ID");
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.interactive).toBe(true);
+        expect(result.data.channelId).toBeUndefined();
+      }
+    });
+
+    it("enters interactive mode with -i flag", () => {
+      let result = parseArgs(["node", "cli.js", "-i"]);
+
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.interactive).toBe(true);
+      }
+    });
+
+    it("parses guild ID for interactive mode", () => {
+      let result = parseArgs(["node", "cli.js", "-i", "--guild", "123456"]);
+
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.interactive).toBe(true);
+        expect(result.data.guildId).toBe("123456");
       }
     });
   });

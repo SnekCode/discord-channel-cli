@@ -5,9 +5,10 @@
  * Tests validate our parsing and Result pattern handling.
  */
 
-import { parseChannelResponse, parseRolesResponse } from "../api.js";
+import { parseChannelResponse, parseRolesResponse, parseChannelsResponse } from "../api.js";
 import channelFixture from "./fixtures/channel-254763091240288256.json" with { type: "json" };
 import rolesFixture from "./fixtures/guild-roles-254763091240288256.json" with { type: "json" };
+import channelsFixture from "./fixtures/guild-channels-254763091240288256.json" with { type: "json" };
 
 describe("api", () => {
   describe("parseChannelResponse", () => {
@@ -74,6 +75,49 @@ describe("api", () => {
 
     it("returns error for invalid response", () => {
       let result = parseRolesResponse({ not: "an array" });
+
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(result.error.code).toBe("API_ERROR");
+      }
+    });
+  });
+
+  describe("parseChannelsResponse", () => {
+    it("parses channels from fixture", () => {
+      let result = parseChannelsResponse(channelsFixture);
+
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.length).toBe(8);
+        expect(result.data[0].name).toBe("general");
+        expect(result.data[0].type).toBe(0);
+      }
+    });
+
+    it("parses channel with position", () => {
+      let result = parseChannelsResponse(channelsFixture);
+
+      expect(result.success).toBe(true);
+      if (result.success) {
+        let testingChannel = result.data.find((c) => c.name === "testing");
+        expect(testingChannel).toBeDefined();
+        expect(testingChannel?.position).toBe(1);
+      }
+    });
+
+    it("parses voice channels", () => {
+      let result = parseChannelsResponse(channelsFixture);
+
+      expect(result.success).toBe(true);
+      if (result.success) {
+        let voiceChannels = result.data.filter((c) => c.type === 2);
+        expect(voiceChannels.length).toBe(5);
+      }
+    });
+
+    it("returns error for invalid response", () => {
+      let result = parseChannelsResponse({ not: "an array" });
 
       expect(result.success).toBe(false);
       if (!result.success) {

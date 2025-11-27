@@ -1,1 +1,23 @@
-npm run precommit
+npm run typecheck
+if [ $? -ne 0 ]; then
+  echo ""
+  echo "=========================================="
+  echo "PRE-COMMIT HOOK FAILED: TYPECHECK"
+  echo "=========================================="
+  echo "TypeScript compilation errors must be fixed before committing."
+  echo "Run 'npm run typecheck' to see all errors."
+  echo "=========================================="
+  exit 1
+fi
+
+npm run test
+if [ $? -ne 0 ]; then
+  echo ""
+  echo "=========================================="
+  echo "PRE-COMMIT HOOK FAILED: TESTS"
+  echo "=========================================="
+  echo "Tests must pass before committing."
+  echo "Run 'npm run test' to see failures."
+  echo "=========================================="
+  exit 1
+fi
