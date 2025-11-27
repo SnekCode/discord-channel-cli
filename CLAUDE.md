@@ -179,7 +179,12 @@ Authenticated curl wrapper for HTV spikes against Discord API:
 
 Loads token from `.env` automatically, pipes output through `jq`. Run without args for usage.
 
-## Known Test Channels
+## Guilds
+
+- `254763091240288256` (The Snake Hole) - Development/testing sandbox
+- `761763975817068554` (The Poké Lounge) - Production, do not test here
+
+## Known Test Channels (Poké Lounge)
 
 - 1426097656161108010 (ARK Player Count)
 - 1425998386921996420 (ARK Admin Control)
