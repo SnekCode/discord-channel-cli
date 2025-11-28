@@ -7,6 +7,12 @@
   "bin": {
     "discord-perms": "dist/index.js"
   },
+  "files": [
+    "dist",
+    "!dist/__tests__",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
     "build": "tsc",
     "start": "node dist/index.js",
@@ -16,7 +22,8 @@
     "test:coverage": "node --experimental-vm-modules node_modules/jest/bin/jest.js --coverage --coverageReporters=json-summary --coverageReporters=text",
     "coverage:check": "node scripts/coverage-check.js",
     "coverage:record": "node scripts/coverage-record.js",
-    "prepare": "husky"
+    "prepare": "husky",
+    "prepublishOnly": "npm run typecheck && npm run test && npm run build"
   },
   "engines": {
     "node": ">=20.0.0"
@@ -26,8 +33,16 @@
     "cli",
     "permissions"
   ],
-  "author": "",
+  "author": "SnekCode <code.snakes@gmail.com>",
   "license": "ISC",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SnekCode/discord-channel-cli.git"
+  },
+  "homepage": "https://github.com/SnekCode/discord-channel-cli#readme",
+  "bugs": {
+    "url": "https://github.com/SnekCode/discord-channel-cli/issues"
+  },
   "dependencies": {
     "@inquirer/prompts": "^8.0.1",
     "dotenv": "^17.2.3",
