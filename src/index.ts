@@ -541,8 +541,9 @@ let runInteractive = async (
 
               messageLoop: while (true) {
                 // Dynamic page size based on current terminal height
+                // Discord search API max limit is 25
                 let termRows = process.stdout.rows || 24;
-                let messageLimit = Math.max(10, Math.min(50, termRows - 10));
+                let messageLimit = Math.max(10, Math.min(25, termRows - 10));
 
                 if (debug) console.log(`[DEBUG] Fetching messages, offset: ${messageOffset}, limit: ${messageLimit}, search: ${messageSearchQuery}`);
 
