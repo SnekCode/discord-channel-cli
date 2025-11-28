@@ -406,7 +406,8 @@ export let getMessageListConfig = (
   channelMap: Map<string, string>,
   hasOlder: boolean,
   hasNewer: boolean,
-  searchQuery?: string | null
+  searchQuery?: string | null,
+  pageSize?: number
 ) => {
   // Reverse to show oldest first (chronological order)
   // API returns newest first, but we want oldest at top so "Load Older" makes sense
@@ -443,6 +444,7 @@ export let getMessageListConfig = (
 
   return {
     message: header,
+    pageSize,
     source: async (input: string | undefined) => {
       if (!input) return choices;
 
@@ -461,8 +463,9 @@ export let promptMessageList = (
   channelMap: Map<string, string>,
   hasOlder: boolean,
   hasNewer: boolean,
-  searchQuery?: string | null
+  searchQuery?: string | null,
+  pageSize?: number
 ): Promise<MessageSelectValue> => {
-  let config = getMessageListConfig(messages, guildId, channelMap, hasOlder, hasNewer, searchQuery) as Parameters<typeof search>[0];
+  let config = getMessageListConfig(messages, guildId, channelMap, hasOlder, hasNewer, searchQuery, pageSize) as Parameters<typeof search>[0];
   return withEscapeHandling(search, config) as Promise<MessageSelectValue>;
 };

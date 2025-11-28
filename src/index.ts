@@ -580,10 +580,14 @@ let runInteractive = async (
                 let hasOlder = messageOffset + messageLimit < total;
                 let hasNewer = messageOffset > 0;
 
+                // Calculate page size for message list display
+                // Account for header (1), nav options (4), and margin (2)
+                let messagePageSize = Math.max(10, termRows - 7);
+
                 let selectResult: MessageSelectValue;
                 try {
                   selectResult = await promptMessageList(
-                    messages, guildId, channelMap, hasOlder, hasNewer, messageSearchQuery
+                    messages, guildId, channelMap, hasOlder, hasNewer, messageSearchQuery, messagePageSize
                   );
                   if (debug) console.log(`[DEBUG] Message select result:`, selectResult);
                 } catch (err) {
