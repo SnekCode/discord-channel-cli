@@ -14,11 +14,12 @@ import {
   buildPermissionChoices,
   getMemberSelectConfig,
   getMemberMenuConfig,
-  getRoleToggleConfig,
-  getMessageNavigationConfig,
+  getRoleToggleChoices,
+  getMessageListConfig,
 } from "../ui.js";
+import { createCheckboxFilterPrompt } from "../checkbox-filter.js";
 import type { Channel, Role, PermissionOverwrite } from "../api.js";
-import type { GuildMember, Role as TypesRole } from "../types.js";
+import type { GuildMember, Role as TypesRole, MemberMessage } from "../types.js";
 
 describe("ui", () => {
   describe("channelSelect", () => {
@@ -565,26 +566,26 @@ describe("ui", () => {
       });
     });
 
-    describe("getRoleToggleConfig", () => {
+    describe("getRoleToggleChoices", () => {
       it("excludes @everyone role", () => {
-        let config = getRoleToggleConfig([], mockRoles);
-        let names = config.choices.map((c) => c.name);
+        let choices = getRoleToggleChoices([], mockRoles);
+        let names = choices.map((c) => c.name);
 
         expect(names).not.toContain("@everyone");
       });
 
       it("excludes managed (bot) roles", () => {
-        let config = getRoleToggleConfig([], mockRoles);
-        let names = config.choices.map((c) => c.name);
+        let choices = getRoleToggleChoices([], mockRoles);
+        let names = choices.map((c) => c.name);
 
         expect(names).not.toContain("Bot Role");
       });
 
       it("marks current roles as checked", () => {
-        let config = getRoleToggleConfig(["role1", "role2"], mockRoles);
-        let memberChoice = config.choices.find((c) => c.value === "role1");
-        let modChoice = config.choices.find((c) => c.value === "role2");
-        let adminChoice = config.choices.find((c) => c.value === "role3");
+        let choices = getRoleToggleChoices(["role1", "role2"], mockRoles);
+        let memberChoice = choices.find((c) => c.value === "role1");
+        let modChoice = choices.find((c) => c.value === "role2");
+        let adminChoice = choices.find((c) => c.value === "role3");
 
         expect(memberChoice?.checked).toBe(true);
         expect(modChoice?.checked).toBe(true);
@@ -592,17 +593,20 @@ describe("ui", () => {
       });
 
       it("sorts roles by position descending (highest first)", () => {
-        let config = getRoleToggleConfig([], mockRoles);
-        let names = config.choices.map((c) => c.name);
+        let choices = getRoleToggleChoices([], mockRoles);
+        let names = choices.map((c) => c.name);
 
         expect(names).toEqual(["Admin", "Moderator", "Member"]);
       });
     });
 
-    describe("promptRoleToggle", () => {
-      it("shows checkbox with roles and allows selection", async () => {
-        let config = getRoleToggleConfig(["role1"], mockRoles);
-        let { answer, events, getScreen } = await render(checkbox, config);
+    describe("promptRoleToggle (checkbox-filter)", () => {
+      it("shows roles with filtering and selection", async () => {
+        let choices = getRoleToggleChoices(["role1"], mockRoles);
+        let { answer, events, getScreen } = await render(createCheckboxFilterPrompt, {
+          message: "Toggle roles:",
+          choices,
+        });
 
         expect(getScreen()).toContain("Admin");
         expect(getScreen()).toContain("Moderator");
@@ -614,23 +618,31 @@ describe("ui", () => {
         expect(result).toEqual(["role1"]);
       });
 
-      it("can toggle items with space key", async () => {
-        // Start with role3 (Admin) checked - it's first in the sorted list
-        let config = getRoleToggleConfig(["role3"], mockRoles);
-        let { answer, events, getScreen } = await render(checkbox, config);
+      it("can toggle items with left/right arrows", async () => {
+        let choices = getRoleToggleChoices(["role3"], mockRoles);
+        let { answer, events, getScreen } = await render(createCheckboxFilterPrompt, {
+          message: "Toggle roles:",
+          choices,
+        });
 
-        // Verify Admin shows as checked in the display
+        // Verify Admin is first (highest position) and checked
         expect(getScreen()).toContain("Admin");
 
-        // Submit without changes - should return role3
+        // Toggle Admin off with left arrow
+        events.keypress("left");
+
+        // Submit - should return empty since we toggled off role3
         events.keypress("enter");
         let result = await answer;
-        expect(result).toEqual(["role3"]);
+        expect(result).toEqual([]);
       });
 
       it("returns all pre-checked items when submitted without changes", async () => {
-        let config = getRoleToggleConfig(["role1", "role2", "role3"], mockRoles);
-        let { answer, events } = await render(checkbox, config);
+        let choices = getRoleToggleChoices(["role1", "role2", "role3"], mockRoles);
+        let { answer, events } = await render(createCheckboxFilterPrompt, {
+          message: "Toggle roles:",
+          choices,
+        });
 
         events.keypress("enter");
         let result = await answer;
@@ -638,84 +650,199 @@ describe("ui", () => {
         expect(result).toContain("role2");
         expect(result).toContain("role3");
       });
-    });
 
-    describe("getMessageNavigationConfig", () => {
-      it("shows only Back when no pagination available", () => {
-        let config = getMessageNavigationConfig(false, false);
-        let names = config.choices.map((c) => c.name);
+      it("supports type-to-filter", async () => {
+        let choices = getRoleToggleChoices([], mockRoles);
+        let { answer, events, getScreen } = await render(createCheckboxFilterPrompt, {
+          message: "Toggle roles:",
+          choices,
+        });
 
-        expect(names).toEqual(["Back to Member"]);
+        // Type to filter - use keypress for individual characters
+        events.keypress("m");
+        events.keypress("o");
+        events.keypress("d");
+
+        // Should only show Moderator after filtering
+        let screen = getScreen();
+        expect(screen).toContain("Moderator");
+        expect(screen).toContain("mod"); // Filter text should appear
+
+        events.keypress("enter");
+        await answer;
       });
 
-      it("shows Load Older when hasOlder is true", () => {
-        let config = getMessageNavigationConfig(true, false);
-        let names = config.choices.map((c) => c.name);
+      it("shows selection count in footer", async () => {
+        let choices = getRoleToggleChoices(["role1", "role2"], mockRoles);
+        let { getScreen } = await render(createCheckboxFilterPrompt, {
+          message: "Toggle roles:",
+          choices,
+        });
 
-        expect(names).toContain("Load Older Messages");
-        expect(names).not.toContain("Load Newer Messages");
-      });
-
-      it("shows Load Newer when hasNewer is true", () => {
-        let config = getMessageNavigationConfig(false, true);
-        let names = config.choices.map((c) => c.name);
-
-        expect(names).toContain("Load Newer Messages");
-        expect(names).not.toContain("Load Older Messages");
-      });
-
-      it("shows both pagination options when both available", () => {
-        let config = getMessageNavigationConfig(true, true);
-        let names = config.choices.map((c) => c.name);
-
-        expect(names).toContain("Load Older Messages");
-        expect(names).toContain("Load Newer Messages");
-        expect(names).toContain("Back to Member");
-      });
-
-      it("has correct order: Older, Newer, Back", () => {
-        let config = getMessageNavigationConfig(true, true);
-        let names = config.choices.map((c) => c.name);
-
-        expect(names).toEqual([
-          "Load Older Messages",
-          "Load Newer Messages",
-          "Back to Member",
-        ]);
+        // Should show 2/3 selected
+        expect(getScreen()).toContain("2/3");
       });
     });
 
-    describe("promptMessageNavigation", () => {
-      it("shows navigation options and allows selection", async () => {
-        let config = getMessageNavigationConfig(true, true);
-        let { answer, events, getScreen } = await render(select, config);
+    describe("getMessageListConfig", () => {
+      let mockMessages: MemberMessage[] = [
+        {
+          id: "msg1",
+          content: "Hello world",
+          timestamp: "2024-01-15T12:00:00.000Z",
+          channelId: "ch1",
+          author: { id: "111", username: "testuser", globalName: "Test User" },
+        },
+        {
+          id: "msg2",
+          content: "Another message here",
+          timestamp: "2024-01-14T10:00:00.000Z",
+          channelId: "ch2",
+          author: { id: "111", username: "testuser", globalName: null },
+        },
+      ];
 
-        expect(getScreen()).toContain("Load Older Messages");
-        expect(getScreen()).toContain("Load Newer Messages");
+      let guildId = "guild123";
+      let channelMap = new Map([["ch1", "general"], ["ch2", "random"]]);
 
-        events.keypress("enter");
-        await expect(answer).resolves.toBe("older");
+      it("shows messages with date and channel", async () => {
+        let { getScreen } = await render(
+          search,
+          getMessageListConfig(mockMessages, guildId, channelMap, false, false) as Parameters<typeof search>[0]
+        );
+
+        expect(getScreen()).toContain("2024-01-15");
+        expect(getScreen()).toContain("#general");
+        expect(getScreen()).toContain("Hello world");
       });
 
-      it("can select newer option", async () => {
-        let config = getMessageNavigationConfig(true, true);
-        let { answer, events } = await render(select, config);
+      it("shows older at top when hasOlder", async () => {
+        let { getScreen } = await render(
+          search,
+          getMessageListConfig(mockMessages, guildId, channelMap, true, false) as Parameters<typeof search>[0]
+        );
 
-        events.keypress("down");
-        events.keypress("enter");
-
-        await expect(answer).resolves.toBe("newer");
+        expect(getScreen()).toContain("^ Load Older ^");
       });
 
-      it("can select back option", async () => {
-        let config = getMessageNavigationConfig(true, true);
-        let { answer, events } = await render(select, config);
+      it("shows newer at bottom when hasNewer", async () => {
+        let { getScreen } = await render(
+          search,
+          getMessageListConfig(mockMessages, guildId, channelMap, false, true) as Parameters<typeof search>[0]
+        );
 
-        events.keypress("down");
+        expect(getScreen()).toContain("v Load Newer v");
+      });
+
+      it("shows navigation options", async () => {
+        let { getScreen } = await render(
+          search,
+          getMessageListConfig(mockMessages, guildId, channelMap, true, true) as Parameters<typeof search>[0]
+        );
+
+        expect(getScreen()).toContain("^ Load Older ^");
+        expect(getScreen()).toContain("v Load Newer v");
+        expect(getScreen()).toContain("Search by Keyword");
+        expect(getScreen()).toContain("Back to Member");
+      });
+
+      it("hides Older when hasOlder is false", async () => {
+        let { getScreen } = await render(
+          search,
+          getMessageListConfig(mockMessages, guildId, channelMap, false, true) as Parameters<typeof search>[0]
+        );
+
+        expect(getScreen()).not.toContain("^ Load Older ^");
+        expect(getScreen()).toContain("v Load Newer v");
+      });
+
+      it("hides Newer when hasNewer is false", async () => {
+        let { getScreen } = await render(
+          search,
+          getMessageListConfig(mockMessages, guildId, channelMap, true, false) as Parameters<typeof search>[0]
+        );
+
+        expect(getScreen()).toContain("^ Load Older ^");
+        expect(getScreen()).not.toContain("v Load Newer v");
+      });
+
+      it("returns message with link when selected (skipping older nav)", async () => {
+        let { answer, events } = await render(
+          search,
+          getMessageListConfig(mockMessages, guildId, channelMap, true, false) as Parameters<typeof search>[0]
+        );
+
+        // First item is "^ Load Older ^", so press down to get to first message
+        // Messages are reversed (oldest first), so msg2 is first
         events.keypress("down");
         events.keypress("enter");
+        await expect(answer).resolves.toEqual({
+          type: "message",
+          id: "msg2",
+          link: "https://discord.com/channels/guild123/ch2/msg2",
+        });
+      });
 
-        await expect(answer).resolves.toBe("back");
+      it("returns message directly when no older nav", async () => {
+        let { answer, events } = await render(
+          search,
+          getMessageListConfig(mockMessages, guildId, channelMap, false, false) as Parameters<typeof search>[0]
+        );
+
+        // Messages are reversed (oldest first), so msg2 is first
+        events.keypress("enter");
+        await expect(answer).resolves.toEqual({
+          type: "message",
+          id: "msg2",
+          link: "https://discord.com/channels/guild123/ch2/msg2",
+        });
+      });
+
+      it("filters messages by content when typing", async () => {
+        let config = getMessageListConfig(mockMessages, guildId, channelMap, false, false);
+        let result = await config.source("hello");
+
+        let messageResults = result.filter((r) => r.value?.type === "message");
+        expect(messageResults.length).toBe(1);
+        let firstResult = messageResults[0].value;
+        if (firstResult.type === "message") {
+          expect(firstResult.id).toBe("msg1");
+        }
+      });
+
+      it("filters messages by channel name", async () => {
+        let config = getMessageListConfig(mockMessages, guildId, channelMap, false, false);
+        let result = await config.source("random");
+
+        let messageResults = result.filter((r) => r.value?.type === "message");
+        expect(messageResults.length).toBe(1);
+        let firstResult = messageResults[0].value;
+        if (firstResult.type === "message") {
+          expect(firstResult.id).toBe("msg2");
+        }
+      });
+
+      it("shows search query in header when provided", () => {
+        let config = getMessageListConfig(mockMessages, guildId, channelMap, false, false, "test query");
+        expect(config.message).toContain("test query");
+      });
+
+      it("truncates long message content", async () => {
+        let longMessage: MemberMessage = {
+          id: "long",
+          content: "A".repeat(200),
+          timestamp: "2024-01-15T12:00:00.000Z",
+          channelId: "ch1",
+          author: { id: "111", username: "testuser", globalName: null },
+        };
+
+        let { getScreen } = await render(
+          search,
+          getMessageListConfig([longMessage], guildId, channelMap, false, false) as Parameters<typeof search>[0]
+        );
+
+        expect(getScreen()).toContain("...");
+        expect(getScreen()).not.toContain("A".repeat(200));
       });
     });
   });

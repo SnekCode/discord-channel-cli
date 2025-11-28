@@ -2,7 +2,8 @@
  * 3-state permission selector tests
  *
  * Tests for the custom tristate checkbox that cycles through:
- * ○ default (inherit) → ✓ allow → ✗ deny → ○ default
+ * Right arrow: ○ default → ✓ allow → ✗ deny
+ * Left arrow:  ○ default → ✗ deny → ✓ allow
  */
 
 import { render } from "@inquirer/testing";
@@ -26,22 +27,46 @@ describe("tristate", () => {
     expect(getScreen()).toContain("○"); // default indicator
   });
 
-  it("cycles through states with space", async () => {
+  it("cycles left arrow (default → deny → allow)", async () => {
     let { answer, events, getScreen } = await render(createTristatePrompt, {
       message: "Edit permissions:",
       choices,
     });
 
-    // First space: default → allow
-    events.keypress("space");
-    expect(getScreen()).toContain("✓");
-
-    // Second space: allow → deny
-    events.keypress("space");
+    // First left: default → deny
+    events.keypress("left");
     expect(getScreen()).toContain("✗");
 
-    // Third space: deny → default
-    events.keypress("space");
+    // Second left: deny → allow
+    events.keypress("left");
+    expect(getScreen()).toContain("✓");
+
+    // Third left: allow → default
+    events.keypress("left");
+    expect(getScreen()).toContain("○");
+
+    events.keypress("enter");
+    let result = await answer;
+    expect(result.allow).toEqual([]);
+    expect(result.deny).toEqual([]);
+  });
+
+  it("cycles right arrow (default → allow → deny)", async () => {
+    let { answer, events, getScreen } = await render(createTristatePrompt, {
+      message: "Edit permissions:",
+      choices,
+    });
+
+    // First right: default → allow
+    events.keypress("right");
+    expect(getScreen()).toContain("✓");
+
+    // Second right: allow → deny
+    events.keypress("right");
+    expect(getScreen()).toContain("✗");
+
+    // Third right: deny → default
+    events.keypress("right");
     expect(getScreen()).toContain("○");
 
     events.keypress("enter");
@@ -56,13 +81,12 @@ describe("tristate", () => {
       choices,
     });
 
-    // Set VIEW_CHANNEL to allow
-    events.keypress("space");
+    // Set VIEW_CHANNEL to allow (right arrow: default → allow)
+    events.keypress("right");
 
-    // Move to SEND_MESSAGES, set to deny
+    // Move to SEND_MESSAGES, set to deny (left arrow: default → deny)
     events.keypress("down");
-    events.keypress("space");
-    events.keypress("space");
+    events.keypress("left");
 
     events.keypress("enter");
 

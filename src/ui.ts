@@ -3,9 +3,9 @@
  */
 
 import * as readline from "node:readline";
-import { search, select, confirm, checkbox } from "@inquirer/prompts";
+import { search, select, confirm } from "@inquirer/prompts";
 import type { Channel, Role, PermissionOverwrite } from "./api.js";
-import type { TopLevelAction, GuildMember, MemberMenuAction, MessageBrowseAction } from "./types.js";
+import type { TopLevelAction, GuildMember, MemberMenuAction, MemberMessage } from "./types.js";
 import type { Role as TypesRole } from "./types.js";
 import { PERMISSION_FLAGS, decodePermissions, type PermissionFlag } from "./permissions.js";
 import {
@@ -14,6 +14,7 @@ import {
   type TristateResult,
   type PermissionState,
 } from "./tristate.js";
+import { createCheckboxFilterPrompt, type CheckboxChoice } from "./checkbox-filter.js";
 
 /**
  * Wraps a prompt with escape key handling.
@@ -332,113 +333,136 @@ export let promptMemberMenu = (canEdit: boolean, hasClipboard: boolean): Promise
   }) as Promise<MemberMenuAction>;
 };
 
-export let getRoleToggleConfig = (currentRoleIds: string[], allRoles: TypesRole[], filter?: string) => {
-  let filteredRoles = allRoles
+export let getRoleToggleChoices = (currentRoleIds: string[], allRoles: TypesRole[]): CheckboxChoice[] => {
+  return allRoles
     .filter((role) => role.name !== "@everyone")
     .filter((role) => !role.managed)
-    .sort((a, b) => b.position - a.position);
-
-  // Apply filter if provided
-  if (filter && filter.trim()) {
-    let lower = filter.toLowerCase();
-    filteredRoles = filteredRoles.filter((role) =>
-      role.name.toLowerCase().includes(lower)
-    );
-  }
-
-  let choices = filteredRoles.map((role) => ({
-    name: role.name,
-    value: role.id,
-    checked: currentRoleIds.includes(role.id),
-  }));
-
-  return {
-    message: "Toggle roles (space to select/deselect, enter to confirm):",
-    choices,
-  };
+    .sort((a, b) => b.position - a.position)
+    .map((role) => ({
+      name: role.name,
+      value: role.id,
+      checked: currentRoleIds.includes(role.id),
+    }));
 };
 
 export let promptRoleToggle = async (
   currentRoleIds: string[],
   allRoles: TypesRole[]
 ): Promise<{ add: string[]; remove: string[] }> => {
-  // First, ask for optional filter
-  let { input } = await import("@inquirer/prompts");
-  let filter: string;
+  let choices = getRoleToggleChoices(currentRoleIds, allRoles);
+
+  if (choices.length === 0) {
+    console.log("No roles available.");
+    return { add: [], remove: [] };
+  }
+
+  let selectedRoleIds: string[];
   try {
-    filter = await input({
-      message: "Filter roles (leave empty to show all):",
-      default: "",
+    selectedRoleIds = await withEscapeHandling(createCheckboxFilterPrompt, {
+      message: "Toggle roles:",
+      choices,
     });
   } catch {
-    // Cancelled
     return { add: [], remove: [] };
   }
 
-  let config = getRoleToggleConfig(currentRoleIds, allRoles, filter);
-
-  if (config.choices.length === 0) {
-    console.log("No roles match the filter.");
-    return { add: [], remove: [] };
-  }
-
-  let selectedRoleIds = await withEscapeHandling(checkbox, config);
-
-  // Only calculate diff for roles that were shown (filtered)
-  let shownRoleIds = config.choices.map((c) => c.value);
+  // Calculate diff against all roles
+  let allRoleIds = choices.map((c) => c.value);
   let add = selectedRoleIds.filter((id) => !currentRoleIds.includes(id));
-  let remove = shownRoleIds.filter(
+  let remove = allRoleIds.filter(
     (id) => currentRoleIds.includes(id) && !selectedRoleIds.includes(id)
   );
 
   return { add, remove };
 };
 
-type MessageNavAction = "older" | "newer" | "back";
+// Message list with inline navigation
+export type MessageSelectValue =
+  | { type: "message"; id: string; link: string }
+  | { type: "older" }
+  | { type: "newer" }
+  | { type: "search" }
+  | { type: "back" };
 
-export let getMessageNavigationConfig = (hasOlder: boolean, hasNewer: boolean) => {
-  let choices: Choice<MessageNavAction>[] = [];
+let formatMessageChoice = (msg: MemberMessage, channelName?: string): string => {
+  let date = msg.timestamp.split("T")[0];
+  let channel = channelName ?? msg.channelId;
+  let prefix = `[${date}] #${channel}: `;
 
+  // Use terminal width, leaving some margin
+  let termWidth = process.stdout.columns || 80;
+  let availableWidth = Math.max(40, termWidth - prefix.length - 5);
+
+  let content = msg.content.replace(/\n/g, " "); // Flatten newlines
+  if (content.length > availableWidth) {
+    content = content.slice(0, availableWidth - 3) + "...";
+  }
+  return `${prefix}${content}`;
+};
+
+export let getMessageListConfig = (
+  messages: MemberMessage[],
+  guildId: string,
+  channelMap: Map<string, string>,
+  hasOlder: boolean,
+  hasNewer: boolean,
+  searchQuery?: string | null
+) => {
+  // Reverse to show oldest first (chronological order)
+  // API returns newest first, but we want oldest at top so "Load Older" makes sense
+  let sortedMessages = [...messages].reverse();
+
+  let messageChoices = sortedMessages.map((msg) => {
+    let channelName = channelMap.get(msg.channelId);
+    let link = `https://discord.com/channels/${guildId}/${msg.channelId}/${msg.id}`;
+    return {
+      name: formatMessageChoice(msg, channelName),
+      value: { type: "message" as const, id: msg.id, link },
+      content: msg.content.toLowerCase(),
+      channelName: channelName?.toLowerCase() ?? "",
+    };
+  });
+
+  // Build choices: [older] messages... [newer] [search] [back]
+  let topNav: { name: string; value: MessageSelectValue; disabled?: boolean }[] = [];
   if (hasOlder) {
-    choices.push({ name: "Load Older Messages", value: "older" });
+    topNav.push({ name: "^ Load Older ^", value: { type: "older" } });
   }
 
+  let bottomNav: { name: string; value: MessageSelectValue; disabled?: boolean }[] = [];
   if (hasNewer) {
-    choices.push({ name: "Load Newer Messages", value: "newer" });
+    bottomNav.push({ name: "v Load Newer v", value: { type: "newer" } });
   }
+  bottomNav.push({ name: "─────────────", value: { type: "back" as const }, disabled: true });
+  bottomNav.push({ name: "→ Search by Keyword", value: { type: "search" } });
+  bottomNav.push({ name: "← Back to Member", value: { type: "back" } });
 
-  choices.push({ name: "Back to Member", value: "back" });
+  let choices = [...topNav, ...messageChoices, ...bottomNav];
+
+  let header = searchQuery ? `Messages (search: "${searchQuery}"):` : "Messages:";
 
   return {
-    message: "Navigation:",
-    choices,
+    message: header,
+    source: async (input: string | undefined) => {
+      if (!input) return choices;
+
+      let lower = input.toLowerCase();
+      let filtered = messageChoices.filter(
+        (c) => c.content.includes(lower) || c.channelName.includes(lower)
+      );
+      return [...topNav, ...filtered, ...bottomNav];
+    },
   };
 };
 
-export let promptMessageNavigation = (hasOlder: boolean, hasNewer: boolean): Promise<MessageNavAction> => {
-  return withEscapeHandling(select, getMessageNavigationConfig(hasOlder, hasNewer)) as Promise<MessageNavAction>;
-};
-
-// Message browse menu with search
-export let getMessageBrowseConfig = (hasOlder: boolean, hasNewer: boolean) => {
-  let choices: Choice<MessageBrowseAction>[] = [];
-
-  if (hasOlder) {
-    choices.push({ name: "Load Older Messages", value: "older" });
-  }
-  if (hasNewer) {
-    choices.push({ name: "Load Newer Messages", value: "newer" });
-  }
-
-  choices.push({ name: "Search Messages", value: "search", description: "Search by keyword" });
-  choices.push({ name: "Back to Member", value: "back" });
-
-  return {
-    message: "Navigation:",
-    choices,
-  };
-};
-
-export let promptMessageBrowse = (hasOlder: boolean, hasNewer: boolean): Promise<MessageBrowseAction> => {
-  return withEscapeHandling(select, getMessageBrowseConfig(hasOlder, hasNewer)) as Promise<MessageBrowseAction>;
+export let promptMessageList = (
+  messages: MemberMessage[],
+  guildId: string,
+  channelMap: Map<string, string>,
+  hasOlder: boolean,
+  hasNewer: boolean,
+  searchQuery?: string | null
+): Promise<MessageSelectValue> => {
+  let config = getMessageListConfig(messages, guildId, channelMap, hasOlder, hasNewer, searchQuery) as Parameters<typeof search>[0];
+  return withEscapeHandling(search, config) as Promise<MessageSelectValue>;
 };
