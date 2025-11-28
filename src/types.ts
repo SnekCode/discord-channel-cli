@@ -80,8 +80,6 @@ export type GuildMember = {
 
 export type MemberMenuAction = "view" | "roles" | "messages" | "copy" | "paste" | "change" | "exit";
 
-export type MessageBrowseAction = "older" | "newer" | "search" | "back";
-
 export type MemberMessage = {
   id: string;
   content: string;

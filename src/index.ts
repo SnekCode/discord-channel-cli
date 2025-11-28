@@ -25,6 +25,7 @@ import {
   removeMemberRole,
   searchMemberMessages,
   searchMemberMessagesByContent,
+  MemberCache,
   type ApiConfig,
   type Channel,
   type Role,
@@ -55,14 +56,15 @@ import {
   promptMemberSelect,
   promptMemberMenu,
   promptRoleToggle,
-  promptMessageBrowse,
+  promptMessageList,
   type MenuAction,
   type TristateResult,
   type MemberSelectMode,
   type MemberSelectValue,
+  type MessageSelectValue,
 } from "./ui.js";
 import { encodePermissions, computeChannelPermissions, hasPermission, type PermissionFlag } from "./permissions.js";
-import type { ErrorInfo, ClipboardData, TopLevelAction, GuildMember, MemberClipboard, MemberMenuAction, MessageBrowseAction } from "./types.js";
+import type { ErrorInfo, ClipboardData, TopLevelAction, GuildMember, MemberClipboard, MemberMenuAction } from "./types.js";
 
 const EXIT_CODES = {
   SUCCESS: 0,
@@ -276,6 +278,10 @@ let runInteractive = async (
   let memberClipboard: MemberClipboard | null = null;
   let currentMember: GuildMember | undefined;
 
+  // Start background member cache fetch (non-blocking)
+  let memberCache = new MemberCache(debug);
+  memberCache.startBackgroundFetch(config, guildId);
+
   // Top-level menu loop
   while (true) {
     console.clear();
@@ -314,41 +320,49 @@ let runInteractive = async (
             console.log(formatGuildHeader(guild, botUser));
             console.log();
 
-            // Fetch members if not yet fetched or mode changed
+            // Use cache for member data (background fetch started at app launch)
             if (!membersFetched) {
-              if (memberMode === "recent") {
-                if (debug) console.log("[DEBUG] Fetching recent members...");
-                let result = await fetchGuildMembers(config, guildId, 25);
-                if (!result.success) {
-                  console.error(`Error: ${result.error.message}`);
-                  await new Promise((r) => setTimeout(r, 2000));
-                  break memberLoop;
+              // Wait briefly for cache if still loading
+              if (memberCache.isLoading() && !memberCache.isLoaded()) {
+                if (debug) console.log("[DEBUG] Waiting for member cache...");
+                process.stdout.write("Loading members...");
+                // Wait up to 3 seconds for cache to load
+                for (let i = 0; i < 30 && memberCache.isLoading(); i++) {
+                  await new Promise((r) => setTimeout(r, 100));
                 }
-                // Sort by join date descending (newest first)
-                members = result.data.sort((a, b) =>
-                  new Date(b.joinedAt).getTime() - new Date(a.joinedAt).getTime()
-                );
-              } else {
-                // Fetch all members (paginated)
-                if (debug) console.log("[DEBUG] Fetching all members...");
-                let allMembers: GuildMember[] = [];
-                let after: string | undefined;
-                let batchCount = 0;
-                let maxBatches = 10; // Safety limit: 10 * 100 = 1000 members max
+                console.log();
+              }
 
-                while (batchCount < maxBatches) {
-                  let result = await fetchGuildMembers(config, guildId, 100, after);
+              if (memberCache.isLoaded()) {
+                if (debug) console.log(`[DEBUG] Using cached members (${memberCache.getMemberCount()} total)`);
+                if (memberMode === "recent") {
+                  members = memberCache.getRecent(25);
+                } else {
+                  members = memberCache.getAll();
+                }
+              } else {
+                // Fallback to API if cache failed
+                if (debug) console.log("[DEBUG] Cache not ready, falling back to API...");
+                if (memberMode === "recent") {
+                  let result = await fetchGuildMembers(config, guildId, 25);
                   if (!result.success) {
                     console.error(`Error: ${result.error.message}`);
-                    break;
+                    await new Promise((r) => setTimeout(r, 2000));
+                    break memberLoop;
                   }
-                  if (result.data.length === 0) break;
-                  allMembers.push(...result.data);
-                  after = result.data[result.data.length - 1].user.id;
-                  batchCount++;
-                  if (result.data.length < 100) break; // Last page
+                  members = result.data.sort((a, b) =>
+                    new Date(b.joinedAt).getTime() - new Date(a.joinedAt).getTime()
+                  );
+                } else {
+                  // For "all" mode without cache, just fetch first batch
+                  let result = await fetchGuildMembers(config, guildId, 1000);
+                  if (!result.success) {
+                    console.error(`Error: ${result.error.message}`);
+                    await new Promise((r) => setTimeout(r, 2000));
+                    break memberLoop;
+                  }
+                  members = result.data;
                 }
-                members = allMembers;
               }
               membersFetched = true;
             }
@@ -517,11 +531,20 @@ let runInteractive = async (
               // Message browser
               if (debug) console.log("[DEBUG] Browsing messages...");
               let messageOffset = 0;
-              let messageLimit = 10;
               let messageSearchQuery: string | null = null;
 
+              // Build channel name map for message display
+              let channelMap = new Map<string, string>();
+              for (let ch of channels) {
+                channelMap.set(ch.id, ch.name);
+              }
+
               messageLoop: while (true) {
-                if (debug) console.log(`[DEBUG] Fetching messages, offset: ${messageOffset}, search: ${messageSearchQuery}`);
+                // Dynamic page size based on current terminal height
+                let termRows = process.stdout.rows || 24;
+                let messageLimit = Math.max(10, Math.min(50, termRows - 10));
+
+                if (debug) console.log(`[DEBUG] Fetching messages, offset: ${messageOffset}, limit: ${messageLimit}, search: ${messageSearchQuery}`);
 
                 let messagesResult;
                 if (messageSearchQuery) {
@@ -543,38 +566,43 @@ let runInteractive = async (
                 let { messages, total } = messagesResult.data;
 
                 console.clear();
-                let header = `Messages by ${currentMember.user.globalName ?? currentMember.user.username}`;
-                if (messageSearchQuery) {
-                  header += ` (search: "${messageSearchQuery}")`;
-                }
-                console.log(header);
+                console.log(`Messages by ${currentMember.user.globalName ?? currentMember.user.username}`);
                 console.log(formatMessagePagination(messageOffset, messageLimit, total));
-                console.log("─".repeat(50));
                 console.log();
 
                 if (messages.length === 0) {
                   console.log(messageSearchQuery ? "No messages found matching search." : "No messages found.");
-                } else {
-                  // Find channel names for messages
-                  for (let msg of messages) {
-                    let channel = channels.find((c) => c.id === msg.channelId);
-                    console.log(formatMemberMessage(msg, guildId, channel?.name));
-                    console.log();
-                  }
+                  await new Promise((r) => setTimeout(r, 1500));
+                  break messageLoop;
                 }
 
                 let hasOlder = messageOffset + messageLimit < total;
                 let hasNewer = messageOffset > 0;
 
-                let navAction: MessageBrowseAction;
+                let selectResult: MessageSelectValue;
                 try {
-                  navAction = await promptMessageBrowse(hasOlder, hasNewer);
+                  selectResult = await promptMessageList(
+                    messages, guildId, channelMap, hasOlder, hasNewer, messageSearchQuery
+                  );
+                  if (debug) console.log(`[DEBUG] Message select result:`, selectResult);
                 } catch (err) {
-                  if (debug) console.log(`[DEBUG] Message nav cancelled: ${err}`);
+                  if (debug) console.log(`[DEBUG] Message list cancelled: ${err}`);
                   break messageLoop;
                 }
 
-                switch (navAction) {
+                switch (selectResult.type) {
+                  case "message":
+                    // Copy link to clipboard
+                    try {
+                      let { execSync } = await import("child_process");
+                      execSync(`echo "${selectResult.link}" | pbcopy`, { stdio: "pipe" });
+                      console.log(`\n✅ Copied link to clipboard`);
+                      await new Promise((r) => setTimeout(r, 1000));
+                    } catch {
+                      console.log(`\n📋 ${selectResult.link}`);
+                      await new Promise((r) => setTimeout(r, 2000));
+                    }
+                    break;
                   case "older":
                     messageOffset += messageLimit;
                     break;

@@ -641,3 +641,110 @@ export let searchMemberMessagesByContent = async (
     },
   };
 };
+
+// Member cache for client-side searching (avoids API rate limits)
+export class MemberCache {
+  private members: GuildMember[] = [];
+  private loading: boolean = false;
+  private loaded: boolean = false;
+  private error: string | null = null;
+  private debug: boolean = false;
+
+  constructor(debug: boolean = false) {
+    this.debug = debug;
+  }
+
+  // Start non-blocking background fetch - returns immediately
+  startBackgroundFetch(config: ApiConfig, guildId: string): void {
+    if (this.loading || this.loaded) return;
+    this.loading = true;
+
+    // Fire and forget - don't await
+    this.fetchAllMembers(config, guildId).catch((err) => {
+      this.error = err instanceof Error ? err.message : String(err);
+      this.loading = false;
+      if (this.debug) {
+        console.log(`[Cache] Background fetch failed: ${this.error}`);
+      }
+    });
+  }
+
+  private async fetchAllMembers(config: ApiConfig, guildId: string): Promise<void> {
+    let allMembers: GuildMember[] = [];
+    let after: string | undefined;
+    let batchCount = 0;
+
+    if (this.debug) {
+      console.log(`[Cache] Starting background member fetch...`);
+    }
+
+    while (true) {
+      let result = await fetchGuildMembers(config, guildId, 1000, after);
+      if (!result.success) {
+        if (this.debug) {
+          console.log(`[Cache] Fetch failed: ${result.error.message}`);
+        }
+        break;
+      }
+
+      if (result.data.length === 0) break;
+
+      allMembers.push(...result.data);
+      after = result.data[result.data.length - 1].user.id;
+      batchCount++;
+
+      if (this.debug) {
+        console.log(`[Cache] Fetched batch ${batchCount}: ${result.data.length} members (total: ${allMembers.length})`);
+      }
+
+      if (result.data.length < 1000) break; // Last page
+
+      // 1-second delay to respect rate limit (10 req/10sec)
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+
+    this.members = allMembers;
+    this.loaded = true;
+    this.loading = false;
+
+    if (this.debug) {
+      console.log(`[Cache] Background fetch complete: ${allMembers.length} members cached`);
+    }
+  }
+
+  search(query: string): GuildMember[] {
+    let lower = query.toLowerCase();
+    return this.members.filter(
+      (m) =>
+        m.user.username.toLowerCase().includes(lower) ||
+        (m.user.globalName?.toLowerCase().includes(lower) ?? false) ||
+        (m.nick?.toLowerCase().includes(lower) ?? false)
+    );
+  }
+
+  getRecent(limit: number): GuildMember[] {
+    return [...this.members]
+      .sort((a, b) => new Date(b.joinedAt).getTime() - new Date(a.joinedAt).getTime())
+      .slice(0, limit);
+  }
+
+  getAll(): GuildMember[] {
+    return this.members;
+  }
+
+  isLoaded(): boolean {
+    return this.loaded;
+  }
+
+  isLoading(): boolean {
+    return this.loading;
+  }
+
+  getError(): string | null {
+    return this.error;
+  }
+
+  getMemberCount(): number {
+    return this.members.length;
+  }
+}

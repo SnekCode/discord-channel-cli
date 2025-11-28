@@ -80,7 +80,7 @@ export let formatChannelHeader = (
   ].join("\n");
 };
 
-let getChannelTypeName = (type: number): string => {
+export let getChannelTypeName = (type: number): string => {
   switch (type) {
     case 0:
       return "Text Channel";
@@ -99,7 +99,7 @@ let getChannelTypeName = (type: number): string => {
   }
 };
 
-let getChannelTypeIcon = (type: number): string => {
+export let getChannelTypeIcon = (type: number): string => {
   switch (type) {
     case 0:
       return "#";
@@ -118,11 +118,11 @@ let getChannelTypeIcon = (type: number): string => {
   }
 };
 
-let snowflakeToTimestamp = (snowflake: string): number => {
+export let snowflakeToTimestamp = (snowflake: string): number => {
   return Number((BigInt(snowflake) >> 22n) + 1420070400000n);
 };
 
-let formatTimeAgo = (timestamp: number): string => {
+export let formatTimeAgo = (timestamp: number): string => {
   let seconds = Math.floor((Date.now() - timestamp) / 1000);
 
   if (seconds < 60) return `${seconds}s ago`;
@@ -181,7 +181,7 @@ export let formatClipboardStatus = (channelName: string, overwriteCount: number)
   return `${COLORS.cyan}Clipboard:${COLORS.reset} #${channelName} (${overwriteCount} overwrites)`;
 };
 
-let formatDate = (isoString: string): string => {
+export let formatDate = (isoString: string): string => {
   let date = new Date(isoString);
   return date.toLocaleDateString("en-US", {
     month: "short",
@@ -190,7 +190,7 @@ let formatDate = (isoString: string): string => {
   });
 };
 
-let formatDateShort = (isoString: string): string => {
+export let formatDateShort = (isoString: string): string => {
   let date = new Date(isoString);
   return date.toISOString().split("T")[0];
 };

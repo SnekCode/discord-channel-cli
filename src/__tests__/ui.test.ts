@@ -5,7 +5,7 @@
  */
 
 import { render } from "@inquirer/testing";
-import { search, select, checkbox } from "@inquirer/prompts";
+import { search, select, checkbox, confirm } from "@inquirer/prompts";
 import {
   getChannelSelectConfig,
   mainMenuConfig,
@@ -16,6 +16,7 @@ import {
   getMemberMenuConfig,
   getRoleToggleChoices,
   getMessageListConfig,
+  getTopLevelMenuConfig,
 } from "../ui.js";
 import { createCheckboxFilterPrompt } from "../checkbox-filter.js";
 import type { Channel, Role, PermissionOverwrite } from "../api.js";
@@ -682,6 +683,205 @@ describe("ui", () => {
         // Should show 2/3 selected
         expect(getScreen()).toContain("2/3");
       });
+
+      it("'a' key selects all visible items", async () => {
+        let choices = getRoleToggleChoices([], mockRoles);
+        let { answer, events, getScreen } = await render(createCheckboxFilterPrompt, {
+          message: "Toggle roles:",
+          choices,
+        });
+
+        // Initially no items selected (0/3)
+        expect(getScreen()).toContain("0/3");
+
+        // Press 'a' to select all
+        events.keypress("a");
+
+        // Should show 3/3 selected
+        expect(getScreen()).toContain("3/3");
+
+        events.keypress("enter");
+        let result = await answer;
+        expect(result).toContain("role1");
+        expect(result).toContain("role2");
+        expect(result).toContain("role3");
+      });
+
+      it("'i' key inverts selection of visible items", async () => {
+        let choices = getRoleToggleChoices(["role1"], mockRoles);
+        let { answer, events, getScreen } = await render(createCheckboxFilterPrompt, {
+          message: "Toggle roles:",
+          choices,
+        });
+
+        // Initially role1 selected (1/3)
+        expect(getScreen()).toContain("1/3");
+
+        // Press 'i' to invert selection
+        events.keypress("i");
+
+        // Should show 2/3 selected (role2 and role3, not role1)
+        expect(getScreen()).toContain("2/3");
+
+        events.keypress("enter");
+        let result = await answer;
+        expect(result).not.toContain("role1");
+        expect(result).toContain("role2");
+        expect(result).toContain("role3");
+      });
+
+      // Note: Ctrl+C to clear filter cannot be tested with @inquirer/testing
+      // because @inquirer/core intercepts SIGINT at the readline level before
+      // our custom keypress handler runs. The branch at checkbox-filter.ts:88-92
+      // (key.name === "c" && key.ctrl when filter is truthy) clears the filter
+      // but cannot be reached in tests. This would require manual testing.
+
+      it("up arrow at first item stays at first item", async () => {
+        let choices = getRoleToggleChoices([], mockRoles);
+        let { answer, events, getScreen } = await render(createCheckboxFilterPrompt, {
+          message: "Toggle roles:",
+          choices,
+        });
+
+        // Cursor starts at first item (Admin - highest position)
+        // Try pressing up multiple times
+        events.keypress("up");
+        events.keypress("up");
+        events.keypress("up");
+
+        // Toggle the current item to verify we're still at first (Admin)
+        events.keypress("right");
+
+        // Should have Admin selected
+        expect(getScreen()).toContain("1/3");
+
+        events.keypress("enter");
+        await answer;
+      });
+
+      it("down arrow at last item stays at last item", async () => {
+        let choices = getRoleToggleChoices([], mockRoles);
+        let { answer, events } = await render(createCheckboxFilterPrompt, {
+          message: "Toggle roles:",
+          choices,
+        });
+
+        // Move to last item (3 items, so down twice, then keep pressing)
+        events.keypress("down");
+        events.keypress("down");
+        events.keypress("down");
+        events.keypress("down");
+        events.keypress("down");
+
+        // Toggle the current item to verify we're at last (Member - role1)
+        events.keypress("right");
+
+        events.keypress("enter");
+        let result = await answer;
+        // Should have selected the last item (Member = role1)
+        expect(result).toEqual(["role1"]);
+      });
+
+      it("backspace removes filter characters", async () => {
+        let choices = getRoleToggleChoices([], mockRoles);
+        let { events, getScreen } = await render(createCheckboxFilterPrompt, {
+          message: "Toggle roles:",
+          choices,
+        });
+
+        // Type filter
+        events.keypress("m");
+        events.keypress("o");
+        events.keypress("d");
+        expect(getScreen()).toContain("mod");
+
+        // Backspace to remove characters
+        events.keypress("backspace");
+        expect(getScreen()).toContain("mo");
+
+        events.keypress("backspace");
+        expect(getScreen()).toContain("m");
+
+        events.keypress("backspace");
+        // Filter should be empty, all items visible
+        expect(getScreen()).toContain("Admin");
+        expect(getScreen()).toContain("Moderator");
+        expect(getScreen()).toContain("Member");
+      });
+
+      it("handles empty filter with no matches gracefully", async () => {
+        let choices = getRoleToggleChoices([], mockRoles);
+        let { answer, events, getScreen } = await render(createCheckboxFilterPrompt, {
+          message: "Toggle roles:",
+          choices,
+        });
+
+        // Type filter that matches nothing
+        events.keypress("x");
+        events.keypress("y");
+        events.keypress("z");
+
+        // No roles should be visible (but footer should still show)
+        expect(getScreen()).not.toContain("Admin");
+        expect(getScreen()).not.toContain("Moderator");
+        expect(getScreen()).not.toContain("Member");
+        // Selection count still shows
+        expect(getScreen()).toContain("0/3");
+
+        // Can still submit with no visible items
+        events.keypress("enter");
+        let result = await answer;
+        expect(result).toEqual([]);
+      });
+
+      it("'a' key only selects visible filtered items", async () => {
+        let choices = getRoleToggleChoices([], mockRoles);
+        let { answer, events, getScreen } = await render(createCheckboxFilterPrompt, {
+          message: "Toggle roles:",
+          choices,
+        });
+
+        // Filter to show only Moderator
+        events.keypress("m");
+        events.keypress("o");
+        events.keypress("d");
+
+        // Press 'a' to select all visible (only Moderator)
+        events.keypress("a");
+
+        // Should show 1/3 selected (only Moderator)
+        expect(getScreen()).toContain("1/3");
+
+        events.keypress("enter");
+        let result = await answer;
+        expect(result).toEqual(["role2"]); // Only Moderator
+      });
+
+      it("'i' key only inverts visible filtered items", async () => {
+        let choices = getRoleToggleChoices(["role2"], mockRoles);
+        let { answer, events, getScreen } = await render(createCheckboxFilterPrompt, {
+          message: "Toggle roles:",
+          choices,
+        });
+
+        // Filter to show only Moderator (role2)
+        events.keypress("m");
+        events.keypress("o");
+        events.keypress("d");
+
+        // Initially Moderator is selected
+        expect(getScreen()).toContain("1/3");
+
+        // Press 'i' to invert (deselect Moderator since it's the only visible)
+        events.keypress("i");
+
+        // Should show 0/3 selected
+        expect(getScreen()).toContain("0/3");
+
+        events.keypress("enter");
+        let result = await answer;
+        expect(result).toEqual([]);
+      });
     });
 
     describe("getMessageListConfig", () => {
@@ -844,6 +1044,96 @@ describe("ui", () => {
         expect(getScreen()).toContain("...");
         expect(getScreen()).not.toContain("A".repeat(200));
       });
+    });
+  });
+
+  describe("topLevelMenu", () => {
+    it("shows menu options with Members, Channels, and Exit", async () => {
+      let { answer, events, getScreen } = await render(select, getTopLevelMenuConfig());
+
+      expect(getScreen()).toContain("Members");
+      expect(getScreen()).toContain("Channels");
+      expect(getScreen()).toContain("Exit");
+
+      events.keypress("enter");
+      await expect(answer).resolves.toBe("members");
+    });
+
+    it("allows selecting Channels option", async () => {
+      let { answer, events } = await render(select, getTopLevelMenuConfig());
+
+      events.keypress("down");
+      events.keypress("enter");
+
+      await expect(answer).resolves.toBe("channels");
+    });
+
+    it("allows selecting Exit option", async () => {
+      let { answer, events } = await render(select, getTopLevelMenuConfig());
+
+      events.keypress("down");
+      events.keypress("down");
+      events.keypress("enter");
+
+      await expect(answer).resolves.toBe("exit");
+    });
+
+    it("has correct menu order: Members -> Channels -> Exit", () => {
+      let config = getTopLevelMenuConfig();
+      let choiceValues = config.choices.map((c) => c.value);
+
+      expect(choiceValues).toEqual(["members", "channels", "exit"]);
+    });
+
+    it("has correct message", () => {
+      let config = getTopLevelMenuConfig();
+      expect(config.message).toBe("What would you like to manage?");
+    });
+  });
+
+  describe("confirm prompt", () => {
+    it("returns true when confirmed with default=true", async () => {
+      let { answer, events, getScreen } = await render(confirm, {
+        message: "Are you sure?",
+        default: true,
+      });
+
+      expect(getScreen()).toContain("Are you sure?");
+
+      events.keypress("enter");
+      await expect(answer).resolves.toBe(true);
+    });
+
+    it("returns false when confirmed with default=false", async () => {
+      let { answer, events } = await render(confirm, {
+        message: "Are you sure?",
+        default: false,
+      });
+
+      events.keypress("enter");
+      await expect(answer).resolves.toBe(false);
+    });
+
+    it("returns true when user types y", async () => {
+      let { answer, events } = await render(confirm, {
+        message: "Are you sure?",
+        default: false,
+      });
+
+      events.type("y");
+      events.keypress("enter");
+      await expect(answer).resolves.toBe(true);
+    });
+
+    it("returns false when user types n", async () => {
+      let { answer, events } = await render(confirm, {
+        message: "Are you sure?",
+        default: true,
+      });
+
+      events.type("n");
+      events.keypress("enter");
+      await expect(answer).resolves.toBe(false);
     });
   });
 });

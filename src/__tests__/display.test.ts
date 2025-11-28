@@ -14,6 +14,12 @@ import {
   formatMemberMessage,
   formatMessagePagination,
   formatMemberClipboardStatus,
+  snowflakeToTimestamp,
+  formatTimeAgo,
+  formatDate,
+  formatDateShort,
+  getChannelTypeName,
+  getChannelTypeIcon,
 } from "../display.js";
 import type { Channel, Role, PermissionOverwrite, Guild, BotUser } from "../api.js";
 import type { GuildMember, MemberMessage } from "../types.js";
@@ -453,6 +459,251 @@ describe("display", () => {
 
         expect(result).toContain("1 roles");
       });
+    });
+  });
+
+  describe("snowflakeToTimestamp", () => {
+    it("converts Discord snowflake to correct timestamp", () => {
+      // Discord epoch: 2015-01-01T00:00:00.000Z = 1420070400000
+      // Snowflake 0 should equal Discord epoch
+      let result = snowflakeToTimestamp("0");
+      expect(result).toBe(1420070400000);
+    });
+
+    it("converts known Discord snowflake correctly", () => {
+      // Example: Discord snowflake 254763091240288256
+      // This was created at a specific time we can verify
+      let result = snowflakeToTimestamp("254763091240288256");
+      // Verify the timestamp is in the expected range (Dec 2016)
+      let date = new Date(result);
+      expect(date.getUTCFullYear()).toBe(2016);
+      expect(date.getUTCMonth()).toBe(11); // December (0-indexed)
+      // Day can vary slightly based on calculation precision
+      expect(date.getUTCDate()).toBeGreaterThanOrEqual(2);
+      expect(date.getUTCDate()).toBeLessThanOrEqual(4);
+    });
+
+    it("handles large snowflake IDs", () => {
+      // A more recent snowflake from 2024
+      let result = snowflakeToTimestamp("1200000000000000000");
+      let date = new Date(result);
+      expect(date.getFullYear()).toBeGreaterThanOrEqual(2024);
+    });
+
+    it("converts snowflake with specific milliseconds", () => {
+      // Create a snowflake for a known timestamp
+      // timestamp = 1609459200000 (2021-01-01T00:00:00.000Z)
+      // snowflake = (timestamp - 1420070400000) << 22
+      let knownTimestamp = 1609459200000;
+      let snowflake = ((BigInt(knownTimestamp) - 1420070400000n) << 22n).toString();
+      let result = snowflakeToTimestamp(snowflake);
+      expect(result).toBe(knownTimestamp);
+    });
+  });
+
+  describe("formatTimeAgo", () => {
+    it("formats seconds ago", () => {
+      let now = Date.now();
+      let result = formatTimeAgo(now - 30000); // 30 seconds ago
+      expect(result).toBe("30s ago");
+    });
+
+    it("formats 0 seconds as 0s ago", () => {
+      let now = Date.now();
+      let result = formatTimeAgo(now);
+      expect(result).toBe("0s ago");
+    });
+
+    it("formats 59 seconds as seconds", () => {
+      let now = Date.now();
+      let result = formatTimeAgo(now - 59000);
+      expect(result).toBe("59s ago");
+    });
+
+    it("formats 60 seconds as 1 minute", () => {
+      let now = Date.now();
+      let result = formatTimeAgo(now - 60000);
+      expect(result).toBe("1m ago");
+    });
+
+    it("formats minutes ago", () => {
+      let now = Date.now();
+      let result = formatTimeAgo(now - 5 * 60 * 1000); // 5 minutes ago
+      expect(result).toBe("5m ago");
+    });
+
+    it("formats 59 minutes as minutes", () => {
+      let now = Date.now();
+      let result = formatTimeAgo(now - 59 * 60 * 1000);
+      expect(result).toBe("59m ago");
+    });
+
+    it("formats 60 minutes as 1 hour", () => {
+      let now = Date.now();
+      let result = formatTimeAgo(now - 60 * 60 * 1000);
+      expect(result).toBe("1h ago");
+    });
+
+    it("formats hours ago", () => {
+      let now = Date.now();
+      let result = formatTimeAgo(now - 5 * 60 * 60 * 1000); // 5 hours ago
+      expect(result).toBe("5h ago");
+    });
+
+    it("formats 23 hours as hours", () => {
+      let now = Date.now();
+      let result = formatTimeAgo(now - 23 * 60 * 60 * 1000);
+      expect(result).toBe("23h ago");
+    });
+
+    it("formats 24 hours as 1 day", () => {
+      let now = Date.now();
+      let result = formatTimeAgo(now - 24 * 60 * 60 * 1000);
+      expect(result).toBe("1d ago");
+    });
+
+    it("formats days ago", () => {
+      let now = Date.now();
+      let result = formatTimeAgo(now - 7 * 24 * 60 * 60 * 1000); // 7 days ago
+      expect(result).toBe("7d ago");
+    });
+
+    it("formats 29 days as days", () => {
+      let now = Date.now();
+      let result = formatTimeAgo(now - 29 * 24 * 60 * 60 * 1000);
+      expect(result).toBe("29d ago");
+    });
+
+    it("formats 30 days as 1 month", () => {
+      let now = Date.now();
+      let result = formatTimeAgo(now - 30 * 24 * 60 * 60 * 1000);
+      expect(result).toBe("1mo ago");
+    });
+
+    it("formats months ago", () => {
+      let now = Date.now();
+      let result = formatTimeAgo(now - 90 * 24 * 60 * 60 * 1000); // ~3 months ago
+      expect(result).toBe("3mo ago");
+    });
+
+    it("formats many months ago", () => {
+      let now = Date.now();
+      let result = formatTimeAgo(now - 365 * 24 * 60 * 60 * 1000); // ~12 months ago
+      expect(result).toBe("12mo ago");
+    });
+  });
+
+  describe("formatDate", () => {
+    it("formats date in US locale with short month", () => {
+      // Use midday UTC to avoid timezone edge cases
+      let result = formatDate("2023-06-15T12:00:00.000Z");
+      expect(result).toMatch(/Jun.*15.*2023/);
+    });
+
+    it("includes month, day, and year", () => {
+      let result = formatDate("2024-03-20T12:00:00.000Z");
+      expect(result).toMatch(/Mar/);
+      expect(result).toMatch(/20/);
+      expect(result).toMatch(/2024/);
+    });
+
+    it("handles different months", () => {
+      // Use midday UTC to avoid timezone edge cases
+      expect(formatDate("2023-02-14T12:00:00.000Z")).toMatch(/Feb.*14.*2023/);
+      expect(formatDate("2023-07-04T12:00:00.000Z")).toMatch(/Jul.*4.*2023/);
+      expect(formatDate("2023-11-25T12:00:00.000Z")).toMatch(/Nov.*25.*2023/);
+    });
+
+    it("returns string in US format", () => {
+      let result = formatDate("2023-08-10T12:00:00.000Z");
+      // US format: "Aug 10, 2023" - month comes first, followed by day
+      expect(result).toMatch(/^[A-Z][a-z]{2}\s+\d{1,2},\s+\d{4}$/);
+    });
+  });
+
+  describe("formatDateShort", () => {
+    it("extracts ISO date portion", () => {
+      let result = formatDateShort("2024-01-15T14:30:00.000Z");
+      expect(result).toBe("2024-01-15");
+    });
+
+    it("handles midnight UTC", () => {
+      let result = formatDateShort("2023-06-01T00:00:00.000Z");
+      expect(result).toBe("2023-06-01");
+    });
+
+    it("handles end of day UTC", () => {
+      let result = formatDateShort("2023-12-31T23:59:59.999Z");
+      expect(result).toBe("2023-12-31");
+    });
+
+    it("preserves leading zeros", () => {
+      let result = formatDateShort("2023-01-05T10:00:00.000Z");
+      expect(result).toBe("2023-01-05");
+    });
+  });
+
+  describe("getChannelTypeName", () => {
+    it("returns Text Channel for type 0", () => {
+      expect(getChannelTypeName(0)).toBe("Text Channel");
+    });
+
+    it("returns Voice Channel for type 2", () => {
+      expect(getChannelTypeName(2)).toBe("Voice Channel");
+    });
+
+    it("returns Category for type 4", () => {
+      expect(getChannelTypeName(4)).toBe("Category");
+    });
+
+    it("returns Announcement for type 5", () => {
+      expect(getChannelTypeName(5)).toBe("Announcement");
+    });
+
+    it("returns Stage Channel for type 13", () => {
+      expect(getChannelTypeName(13)).toBe("Stage Channel");
+    });
+
+    it("returns Forum Channel for type 15", () => {
+      expect(getChannelTypeName(15)).toBe("Forum Channel");
+    });
+
+    it("returns Type N for unknown types", () => {
+      expect(getChannelTypeName(99)).toBe("Type 99");
+      expect(getChannelTypeName(1)).toBe("Type 1");
+      expect(getChannelTypeName(3)).toBe("Type 3");
+    });
+  });
+
+  describe("getChannelTypeIcon", () => {
+    it("returns # for text channel (type 0)", () => {
+      expect(getChannelTypeIcon(0)).toBe("#");
+    });
+
+    it("returns speaker emoji for voice channel (type 2)", () => {
+      expect(getChannelTypeIcon(2)).toBe("\uD83D\uDD0A");
+    });
+
+    it("returns folder emoji for category (type 4)", () => {
+      expect(getChannelTypeIcon(4)).toBe("\uD83D\uDCC1");
+    });
+
+    it("returns megaphone emoji for announcement (type 5)", () => {
+      expect(getChannelTypeIcon(5)).toBe("\uD83D\uDCE2");
+    });
+
+    it("returns theater emoji for stage channel (type 13)", () => {
+      expect(getChannelTypeIcon(13)).toBe("\uD83C\uDFAD");
+    });
+
+    it("returns speech balloon emoji for forum channel (type 15)", () => {
+      expect(getChannelTypeIcon(15)).toBe("\uD83D\uDCAC");
+    });
+
+    it("returns ? for unknown types", () => {
+      expect(getChannelTypeIcon(99)).toBe("?");
+      expect(getChannelTypeIcon(1)).toBe("?");
+      expect(getChannelTypeIcon(3)).toBe("?");
     });
   });
 });
