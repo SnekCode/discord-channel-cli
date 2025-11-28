@@ -12,13 +12,17 @@ import {
   fetchGuildRoles,
   fetchGuildChannels,
   fetchBotMember,
+  fetchGuild,
+  fetchBotUser,
   updateChannelPermissions,
   type ApiConfig,
   type Channel,
   type Role,
   type BotMember,
+  type Guild,
+  type BotUser,
 } from "./api.js";
-import { formatChannelHeader, formatPermissionOverwrites, formatRecentActivity } from "./display.js";
+import { formatChannelHeader, formatPermissionOverwrites, formatRecentActivity, formatGuildHeader } from "./display.js";
 import {
   promptChannelSelect,
   promptMainMenu,
@@ -176,6 +180,32 @@ let runInteractive = async (
 
   let botMember = botMemberResult.data;
 
+  if (debug) {
+    console.log(`[DEBUG] Fetching guild info for ${guildId}`);
+  }
+
+  let guildResult = await fetchGuild(config, guildId);
+  if (!guildResult.success) {
+    console.log();
+    printError(guildResult.error, debug);
+    return EXIT_CODES.API_ERROR;
+  }
+
+  let guild = guildResult.data;
+
+  if (debug) {
+    console.log(`[DEBUG] Fetching bot user info`);
+  }
+
+  let botUserResult = await fetchBotUser(config);
+  if (!botUserResult.success) {
+    console.log();
+    printError(botUserResult.error, debug);
+    return EXIT_CODES.API_ERROR;
+  }
+
+  let botUser = botUserResult.data;
+
   let currentChannelId: string | undefined;
   let currentChannel: Channel | undefined;
 
@@ -184,6 +214,8 @@ let runInteractive = async (
 
     if (!currentChannel) {
       console.clear();
+      console.log(formatGuildHeader(guild, botUser));
+      console.log();
       console.log(formatRecentActivity(channels));
       console.log();
       try {

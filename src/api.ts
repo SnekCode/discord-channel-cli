@@ -247,6 +247,18 @@ export type BotMember = {
   roles: string[];
 };
 
+export type Guild = {
+  id: string;
+  name: string;
+  memberCount: number;
+  onlineCount: number;
+};
+
+export type BotUser = {
+  id: string;
+  username: string;
+};
+
 export let fetchBotMember = async (
   config: ApiConfig,
   guildId: string
@@ -272,6 +284,48 @@ export let fetchBotMember = async (
     data: {
       userId: botId,
       roles: memberData.roles,
+    },
+  };
+};
+
+export let fetchGuild = async (
+  config: ApiConfig,
+  guildId: string
+): Promise<Result<Guild>> => {
+  let response = await apiRequest(config, `/guilds/${guildId}?with_counts=true`);
+  if (!response.success) return response;
+
+  let data = response.data as {
+    id: string;
+    name: string;
+    approximate_member_count?: number;
+    approximate_presence_count?: number;
+  };
+
+  return {
+    success: true,
+    data: {
+      id: String(data.id),
+      name: String(data.name),
+      memberCount: data.approximate_member_count ?? 0,
+      onlineCount: data.approximate_presence_count ?? 0,
+    },
+  };
+};
+
+export let fetchBotUser = async (
+  config: ApiConfig
+): Promise<Result<BotUser>> => {
+  let response = await apiRequest(config, "/users/@me");
+  if (!response.success) return response;
+
+  let data = response.data as { id: string; username: string };
+
+  return {
+    success: true,
+    data: {
+      id: String(data.id),
+      username: String(data.username),
     },
   };
 };

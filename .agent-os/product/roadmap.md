@@ -38,7 +38,7 @@
 - [x] Debug mode (--debug flag) with request/response logging `S`
 - [x] Semantic exit codes `XS`
 - [x] Input validation and user feedback `S`
-- [ ] Guild header display (name, member count, online count, bot info) `S`
+- [x] Guild header display (name, member count, online count, bot info) `S`
 - [ ] Permission inheritance display (show effective permissions) `M`
 
 ### Dependencies

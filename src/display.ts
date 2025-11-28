@@ -2,7 +2,7 @@
  * Display formatting for terminal output
  */
 
-import type { PermissionOverwrite, Role, Channel } from "./api.js";
+import type { PermissionOverwrite, Role, Channel, Guild, BotUser } from "./api.js";
 import { decodePermissions } from "./permissions.js";
 
 const COLORS = {
@@ -150,4 +150,11 @@ export let formatRecentActivity = (channels: Channel[], limit: number = 5): stri
   }
 
   return lines.join("\n");
+};
+
+export let formatGuildHeader = (guild: Guild, bot: BotUser): string => {
+  return [
+    `${COLORS.bold}${guild.name}${COLORS.reset}`,
+    `${guild.memberCount} members (${guild.onlineCount} online) • Bot: ${bot.username}`,
+  ].join("\n");
 };

@@ -4,8 +4,8 @@
  * Tests for formatting channel permissions for terminal output.
  */
 
-import { formatPermissionOverwrites, formatRecentActivity } from "../display.js";
-import type { Channel, Role, PermissionOverwrite } from "../api.js";
+import { formatPermissionOverwrites, formatRecentActivity, formatGuildHeader } from "../display.js";
+import type { Channel, Role, PermissionOverwrite, Guild, BotUser } from "../api.js";
 
 describe("display", () => {
   let mockRoles: Role[] = [
@@ -164,6 +164,52 @@ describe("display", () => {
       expect(result).toMatch(/\d+s ago/);
       expect(result).toMatch(/\d+m ago/);
       expect(result).toMatch(/\d+h ago/);
+    });
+  });
+
+  describe("formatGuildHeader", () => {
+    let mockGuild: Guild = {
+      id: "123456789",
+      name: "The Snake Hole",
+      memberCount: 16,
+      onlineCount: 6,
+    };
+
+    let mockBot: BotUser = {
+      id: "987654321",
+      username: "Poke Game Server",
+    };
+
+    it("displays guild name", () => {
+      let result = formatGuildHeader(mockGuild, mockBot);
+
+      expect(result).toContain("The Snake Hole");
+    });
+
+    it("displays member count", () => {
+      let result = formatGuildHeader(mockGuild, mockBot);
+
+      expect(result).toContain("16 members");
+    });
+
+    it("displays online count", () => {
+      let result = formatGuildHeader(mockGuild, mockBot);
+
+      expect(result).toContain("6 online");
+    });
+
+    it("displays bot name", () => {
+      let result = formatGuildHeader(mockGuild, mockBot);
+
+      expect(result).toContain("Poke Game Server");
+    });
+
+    it("formats all info in a readable layout", () => {
+      let result = formatGuildHeader(mockGuild, mockBot);
+
+      expect(result).toMatch(/The Snake Hole/);
+      expect(result).toMatch(/16 members.*6 online/);
+      expect(result).toMatch(/Bot:.*Poke Game Server/);
     });
   });
 });
