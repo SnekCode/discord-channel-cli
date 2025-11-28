@@ -3,6 +3,7 @@
  */
 
 import type { PermissionOverwrite, Role, Channel, Guild, BotUser, Member } from "./api.js";
+import type { GuildMember, MemberMessage } from "./types.js";
 import { decodePermissions } from "./permissions.js";
 
 const COLORS = {
@@ -178,4 +179,76 @@ export let renderBannerImage = async (buffer: Buffer): Promise<string> => {
 
 export let formatClipboardStatus = (channelName: string, overwriteCount: number): string => {
   return `${COLORS.cyan}Clipboard:${COLORS.reset} #${channelName} (${overwriteCount} overwrites)`;
+};
+
+let formatDate = (isoString: string): string => {
+  let date = new Date(isoString);
+  return date.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
+};
+
+let formatDateShort = (isoString: string): string => {
+  let date = new Date(isoString);
+  return date.toISOString().split("T")[0];
+};
+
+export let formatMemberRoles = (memberRoleIds: string[], allRoles: Role[]): string => {
+  if (memberRoleIds.length === 0) {
+    return "No roles";
+  }
+
+  let memberRoles = allRoles
+    .filter((r) => memberRoleIds.includes(r.id) && r.name !== "@everyone")
+    .sort((a, b) => b.position - a.position);
+
+  if (memberRoles.length === 0) {
+    return "No roles";
+  }
+
+  return memberRoles.map((r) => r.name).join(", ");
+};
+
+export let formatMemberHeader = (member: GuildMember, roles: Role[]): string => {
+  let displayName = member.nick ?? member.user.globalName ?? member.user.username;
+  let username = member.user.username;
+  let joinedDate = formatDate(member.joinedAt);
+  let rolesList = formatMemberRoles(member.roles, roles);
+
+  let lines = [
+    "\u2550".repeat(30),
+    `${COLORS.bold}${displayName}${COLORS.reset} ${COLORS.cyan}(@${username})${COLORS.reset}`,
+    `${COLORS.dim}Joined: ${joinedDate}${COLORS.reset}`,
+    `Roles: ${rolesList}`,
+    "\u2550".repeat(30),
+  ];
+
+  return lines.join("\n");
+};
+
+export let formatMemberMessage = (message: MemberMessage, guildId: string, channelName?: string): string => {
+  let dateStr = formatDateShort(message.timestamp);
+  let channel = channelName ?? message.channelId;
+  let content = message.content.length > 100
+    ? message.content.slice(0, 97) + "..."
+    : message.content;
+  let discordLink = `https://discord.com/channels/${guildId}/${message.channelId}/${message.id}`;
+
+  return [
+    `${COLORS.dim}[${dateStr}]${COLORS.reset} ${COLORS.cyan}#${channel}${COLORS.reset}`,
+    content,
+    `${COLORS.dim}${discordLink}${COLORS.reset}`,
+  ].join("\n");
+};
+
+export let formatMessagePagination = (offset: number, limit: number, total: number): string => {
+  let start = offset + 1;
+  let end = Math.min(offset + limit, total);
+  return `Messages ${start}-${end} of ${total}`;
+};
+
+export let formatMemberClipboardStatus = (memberName: string, roleCount: number): string => {
+  return `${COLORS.cyan}Clipboard:${COLORS.reset} @${memberName} (${roleCount} roles)`;
 };

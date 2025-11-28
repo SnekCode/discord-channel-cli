@@ -75,7 +75,42 @@
 
 - Phase 2 in progress
 
-## Phase 3: Distribution
+## Phase 3: Member Management
+
+**Goal:** Add member management with top-level menu split (Members | Channels)
+**Success Criteria:** Can view members, manage roles (with copy/paste), browse message history
+
+See [feature-members.md](feature-members.md) for detailed spec.
+
+### Features (Parallel-Ready Chunks)
+
+**Chunk A: Types & API** (no deps)
+- [ ] A1: Add member types (GuildMember, MemberMessage, MemberClipboard) `XS`
+- [ ] A2: Add member API functions (fetch, search, role add/remove, messages) `S`
+
+**Chunk B: Display** (no deps)
+- [ ] B1: Add member display formatters (header, roles, messages, pagination) `S`
+
+**Chunk C: UI Prompts** (no deps)
+- [ ] C1: Add promptMemberSelect (search prompt) `S`
+- [ ] C2: Add member menu config and prompt `XS`
+- [ ] C3: Add promptRoleToggle (multi-select with diff) `S`
+- [ ] C4: Add promptMessageNavigation `XS`
+
+**Chunk D: Top-Level Menu** (no deps)
+- [ ] D1: Add promptTopLevelMenu (Members | Channels | Exit) `S`
+- [ ] D2: Refactor runInteractive() routing `S`
+
+**Chunk E: Integration** (depends on A, B, C, D)
+- [ ] E1: Wire up member selection flow `S`
+- [ ] E2: Wire up role management with clipboard copy/paste `M`
+- [ ] E3: Wire up message browser with pagination `M`
+
+### Dependencies
+
+- Phase 2.5 complete
+
+## Phase 4: Distribution
 
 **Goal:** Installable package others can use
 **Success Criteria:** Can install via npm and run with npx
@@ -90,8 +125,26 @@
 
 ### Dependencies
 
-- Phase 2 complete
+- Phase 3 complete
 - npm account
+
+---
+
+## Future Ideas
+
+### Gateway Integration (Online Members)
+
+The REST API doesn't provide member presence/online status. To show online members:
+
+- Add Discord Gateway (WebSocket) connection
+- Subscribe to `GUILD_PRESENCES` intent
+- Maintain real-time presence cache
+- Add "Online Members" option to member browse menu
+
+This is a significant architectural addition (~L effort) that would enable:
+- Show online/idle/dnd/offline status
+- Real-time member status updates
+- Activity status display
 
 ---
 

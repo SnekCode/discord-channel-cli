@@ -4,7 +4,7 @@
  * Handles API requests and response parsing with Result pattern.
  */
 
-import { Result, ErrorInfo, ERROR_CODES } from "./types.js";
+import { Result, ErrorInfo, ERROR_CODES, GuildMember, MemberMessage } from "./types.js";
 
 export type PermissionOverwrite = {
   id: string;
@@ -29,6 +29,7 @@ export type Role = {
   color: number;
   position: number;
   permissions: string;
+  managed?: boolean;
 };
 
 let makeError = (message: string, context: Record<string, unknown>): ErrorInfo => ({
@@ -429,6 +430,214 @@ export let applyPermissionOverwrites = async (
     data: {
       successCount,
       failures,
+    },
+  };
+};
+
+let parseGuildMember = (data: unknown): GuildMember => {
+  let raw = data as Record<string, unknown>;
+  let user = raw.user as Record<string, unknown>;
+  return {
+    user: {
+      id: String(user.id),
+      username: String(user.username),
+      globalName: user.global_name ? String(user.global_name) : null,
+      avatar: user.avatar ? String(user.avatar) : null,
+    },
+    nick: raw.nick ? String(raw.nick) : null,
+    avatar: raw.avatar ? String(raw.avatar) : null,
+    roles: Array.isArray(raw.roles) ? raw.roles.map(String) : [],
+    joinedAt: String(raw.joined_at ?? ""),
+    premiumSince: raw.premium_since ? String(raw.premium_since) : null,
+    pending: Boolean(raw.pending),
+    communicationDisabledUntil: raw.communication_disabled_until
+      ? String(raw.communication_disabled_until)
+      : null,
+  };
+};
+
+export let parseGuildMembersResponse = (data: unknown): Result<GuildMember[]> => {
+  if (!Array.isArray(data)) {
+    return {
+      success: false,
+      error: makeError("Invalid guild members response: expected array", { received: data }),
+    };
+  }
+
+  let members = data.map(parseGuildMember);
+  return { success: true, data: members };
+};
+
+export let fetchGuildMembers = async (
+  config: ApiConfig,
+  guildId: string,
+  limit: number = 100,
+  after?: string
+): Promise<Result<GuildMember[]>> => {
+  let endpoint = `/guilds/${guildId}/members?limit=${limit}`;
+  if (after) {
+    endpoint += `&after=${after}`;
+  }
+  let response = await apiRequest(config, endpoint);
+  if (!response.success) return response;
+  return parseGuildMembersResponse(response.data);
+};
+
+export let searchGuildMembers = async (
+  config: ApiConfig,
+  guildId: string,
+  query: string
+): Promise<Result<GuildMember[]>> => {
+  let response = await apiRequest(
+    config,
+    `/guilds/${guildId}/members/search?query=${encodeURIComponent(query)}&limit=25`
+  );
+  if (!response.success) return response;
+  return parseGuildMembersResponse(response.data);
+};
+
+export let fetchGuildMember = async (
+  config: ApiConfig,
+  guildId: string,
+  userId: string
+): Promise<Result<GuildMember>> => {
+  let response = await apiRequest(config, `/guilds/${guildId}/members/${userId}`);
+  if (!response.success) return response;
+
+  let data = response.data;
+  if (typeof data !== "object" || data === null || !("user" in data)) {
+    return {
+      success: false,
+      error: makeError("Invalid guild member response", { received: data }),
+    };
+  }
+
+  return { success: true, data: parseGuildMember(data) };
+};
+
+export let addMemberRole = async (
+  config: ApiConfig,
+  guildId: string,
+  userId: string,
+  roleId: string
+): Promise<Result<void>> => {
+  let response = await apiRequest(
+    config,
+    `/guilds/${guildId}/members/${userId}/roles/${roleId}`,
+    { method: "PUT" }
+  );
+  if (!response.success) return response;
+  return { success: true, data: undefined };
+};
+
+export let removeMemberRole = async (
+  config: ApiConfig,
+  guildId: string,
+  userId: string,
+  roleId: string
+): Promise<Result<void>> => {
+  let response = await apiRequest(
+    config,
+    `/guilds/${guildId}/members/${userId}/roles/${roleId}`,
+    { method: "DELETE" }
+  );
+  if (!response.success) return response;
+  return { success: true, data: undefined };
+};
+
+export let searchMemberMessages = async (
+  config: ApiConfig,
+  guildId: string,
+  userId: string,
+  limit: number,
+  offset: number
+): Promise<Result<{ messages: MemberMessage[]; total: number }>> => {
+  let response = await apiRequest(
+    config,
+    `/guilds/${guildId}/messages/search?author_id=${userId}&limit=${limit}&offset=${offset}`
+  );
+  if (!response.success) return response;
+
+  let data = response.data as {
+    messages?: unknown[][];
+    total_results?: number;
+  };
+
+  let messages: MemberMessage[] = [];
+  if (Array.isArray(data.messages)) {
+    for (let msgArray of data.messages) {
+      if (Array.isArray(msgArray) && msgArray.length > 0) {
+        let msg = msgArray[0] as Record<string, unknown>;
+        let author = msg.author as Record<string, unknown>;
+        messages.push({
+          id: String(msg.id),
+          content: String(msg.content ?? ""),
+          timestamp: String(msg.timestamp ?? ""),
+          channelId: String(msg.channel_id ?? ""),
+          author: {
+            id: String(author.id),
+            username: String(author.username),
+            globalName: author.global_name ? String(author.global_name) : null,
+          },
+        });
+      }
+    }
+  }
+
+  return {
+    success: true,
+    data: {
+      messages,
+      total: Number(data.total_results ?? 0),
+    },
+  };
+};
+
+export let searchMemberMessagesByContent = async (
+  config: ApiConfig,
+  guildId: string,
+  userId: string,
+  content: string,
+  limit: number,
+  offset: number
+): Promise<Result<{ messages: MemberMessage[]; total: number }>> => {
+  let response = await apiRequest(
+    config,
+    `/guilds/${guildId}/messages/search?author_id=${userId}&content=${encodeURIComponent(content)}&limit=${limit}&offset=${offset}`
+  );
+  if (!response.success) return response;
+
+  let data = response.data as {
+    messages?: unknown[][];
+    total_results?: number;
+  };
+
+  let messages: MemberMessage[] = [];
+  if (Array.isArray(data.messages)) {
+    for (let msgArray of data.messages) {
+      if (Array.isArray(msgArray) && msgArray.length > 0) {
+        let msg = msgArray[0] as Record<string, unknown>;
+        let author = msg.author as Record<string, unknown>;
+        messages.push({
+          id: String(msg.id),
+          content: String(msg.content ?? ""),
+          timestamp: String(msg.timestamp ?? ""),
+          channelId: String(msg.channel_id ?? ""),
+          author: {
+            id: String(author.id),
+            username: String(author.username),
+            globalName: author.global_name ? String(author.global_name) : null,
+          },
+        });
+      }
+    }
+  }
+
+  return {
+    success: true,
+    data: {
+      messages,
+      total: Number(data.total_results ?? 0),
     },
   };
 };

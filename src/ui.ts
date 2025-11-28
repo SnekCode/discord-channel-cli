@@ -3,8 +3,10 @@
  */
 
 import * as readline from "node:readline";
-import { search, select, confirm } from "@inquirer/prompts";
+import { search, select, confirm, checkbox } from "@inquirer/prompts";
 import type { Channel, Role, PermissionOverwrite } from "./api.js";
+import type { TopLevelAction, GuildMember, MemberMenuAction, MessageBrowseAction } from "./types.js";
+import type { Role as TypesRole } from "./types.js";
 import { PERMISSION_FLAGS, decodePermissions, type PermissionFlag } from "./permissions.js";
 import {
   createTristatePrompt,
@@ -209,4 +211,234 @@ export { type TristateResult };
 
 export let promptConfirm = (message: string, defaultValue: boolean = true) => {
   return withEscapeHandling(confirm, { message, default: defaultValue });
+};
+
+export let getTopLevelMenuConfig = () => {
+  let choices = [
+    { name: "Members", value: "members" as TopLevelAction, description: "Manage guild members and roles" },
+    { name: "Channels", value: "channels" as TopLevelAction, description: "Manage channel permissions" },
+    { name: "Exit", value: "exit" as TopLevelAction, description: "Exit application" },
+  ];
+
+  return {
+    message: "What would you like to manage?",
+    choices,
+  };
+};
+
+export let promptTopLevelMenu = (): Promise<TopLevelAction> => {
+  return withEscapeHandling(select, getTopLevelMenuConfig()) as Promise<TopLevelAction>;
+};
+
+// Member UI Prompts
+
+export type MemberSelectMode = "recent" | "all";
+export type MemberSelectValue =
+  | { type: "member"; id: string }
+  | { type: "switch"; to: MemberSelectMode }
+  | { type: "back" };
+
+export let getMemberSelectConfig = (members: GuildMember[], mode: MemberSelectMode = "recent") => {
+  let memberChoices = members.map((member) => {
+    let displayName = member.user.globalName
+      ? `${member.user.globalName} (@${member.user.username})`
+      : `@${member.user.username}`;
+    return {
+      name: displayName,
+      value: { type: "member" as const, id: member.user.id },
+      rawName: member.user.username,
+      globalName: member.user.globalName || "",
+    };
+  });
+
+  let separator = { name: "─────────────", value: { type: "back" as const }, disabled: true };
+
+  let navChoices = mode === "recent"
+    ? [
+        separator,
+        { name: "→ Show All Members", value: { type: "switch" as const, to: "all" as MemberSelectMode } },
+        { name: "← Back", value: { type: "back" as const } },
+      ]
+    : [
+        separator,
+        { name: "→ Show Recent Members", value: { type: "switch" as const, to: "recent" as MemberSelectMode } },
+        { name: "← Back", value: { type: "back" as const } },
+      ];
+
+  let choices = [...memberChoices, ...navChoices];
+
+  return {
+    message: mode === "recent" ? "Recent Members:" : "All Members:",
+    source: async (input: string | undefined) => {
+      if (!input) return choices;
+
+      if (input.startsWith("/")) {
+        let pattern = input.slice(1);
+        if (!pattern) return choices;
+        try {
+          let regex = new RegExp(pattern, "i");
+          let filtered = memberChoices.filter((c) => regex.test(c.rawName) || regex.test(c.globalName));
+          return [...filtered, ...navChoices];
+        } catch {
+          return navChoices;
+        }
+      }
+
+      let lower = input.toLowerCase();
+      let filtered = memberChoices.filter((c) => c.name.toLowerCase().includes(lower));
+      return [...filtered, ...navChoices];
+    },
+  };
+};
+
+export let promptMemberSelect = (
+  members: GuildMember[],
+  mode: MemberSelectMode = "recent"
+): Promise<MemberSelectValue> => {
+  // Cast needed because search prompt doesn't understand discriminated unions
+  let config = getMemberSelectConfig(members, mode) as Parameters<typeof search>[0];
+  return withEscapeHandling(search, config) as Promise<MemberSelectValue>;
+};
+
+type Choice<T> = { name: string; value: T; description?: string };
+
+export let getMemberMenuConfig = (canEdit: boolean, hasClipboard: boolean): Choice<MemberMenuAction>[] => {
+  let choices: Choice<MemberMenuAction>[] = [
+    { name: "View Details", value: "view" },
+  ];
+
+  if (canEdit) {
+    choices.push({ name: "Manage Roles", value: "roles" });
+    choices.push({ name: "Copy Roles", value: "copy" });
+  }
+
+  if (canEdit && hasClipboard) {
+    choices.push({ name: "Paste Roles", value: "paste" });
+  }
+
+  choices.push(
+    { name: "Browse Messages", value: "messages" },
+    { name: "Change Member", value: "change" },
+    { name: "Back to Main Menu", value: "exit" }
+  );
+
+  return choices;
+};
+
+export let promptMemberMenu = (canEdit: boolean, hasClipboard: boolean): Promise<MemberMenuAction> => {
+  return withEscapeHandling(select, {
+    message: "What would you like to do?",
+    choices: getMemberMenuConfig(canEdit, hasClipboard),
+  }) as Promise<MemberMenuAction>;
+};
+
+export let getRoleToggleConfig = (currentRoleIds: string[], allRoles: TypesRole[], filter?: string) => {
+  let filteredRoles = allRoles
+    .filter((role) => role.name !== "@everyone")
+    .filter((role) => !role.managed)
+    .sort((a, b) => b.position - a.position);
+
+  // Apply filter if provided
+  if (filter && filter.trim()) {
+    let lower = filter.toLowerCase();
+    filteredRoles = filteredRoles.filter((role) =>
+      role.name.toLowerCase().includes(lower)
+    );
+  }
+
+  let choices = filteredRoles.map((role) => ({
+    name: role.name,
+    value: role.id,
+    checked: currentRoleIds.includes(role.id),
+  }));
+
+  return {
+    message: "Toggle roles (space to select/deselect, enter to confirm):",
+    choices,
+  };
+};
+
+export let promptRoleToggle = async (
+  currentRoleIds: string[],
+  allRoles: TypesRole[]
+): Promise<{ add: string[]; remove: string[] }> => {
+  // First, ask for optional filter
+  let { input } = await import("@inquirer/prompts");
+  let filter: string;
+  try {
+    filter = await input({
+      message: "Filter roles (leave empty to show all):",
+      default: "",
+    });
+  } catch {
+    // Cancelled
+    return { add: [], remove: [] };
+  }
+
+  let config = getRoleToggleConfig(currentRoleIds, allRoles, filter);
+
+  if (config.choices.length === 0) {
+    console.log("No roles match the filter.");
+    return { add: [], remove: [] };
+  }
+
+  let selectedRoleIds = await withEscapeHandling(checkbox, config);
+
+  // Only calculate diff for roles that were shown (filtered)
+  let shownRoleIds = config.choices.map((c) => c.value);
+  let add = selectedRoleIds.filter((id) => !currentRoleIds.includes(id));
+  let remove = shownRoleIds.filter(
+    (id) => currentRoleIds.includes(id) && !selectedRoleIds.includes(id)
+  );
+
+  return { add, remove };
+};
+
+type MessageNavAction = "older" | "newer" | "back";
+
+export let getMessageNavigationConfig = (hasOlder: boolean, hasNewer: boolean) => {
+  let choices: Choice<MessageNavAction>[] = [];
+
+  if (hasOlder) {
+    choices.push({ name: "Load Older Messages", value: "older" });
+  }
+
+  if (hasNewer) {
+    choices.push({ name: "Load Newer Messages", value: "newer" });
+  }
+
+  choices.push({ name: "Back to Member", value: "back" });
+
+  return {
+    message: "Navigation:",
+    choices,
+  };
+};
+
+export let promptMessageNavigation = (hasOlder: boolean, hasNewer: boolean): Promise<MessageNavAction> => {
+  return withEscapeHandling(select, getMessageNavigationConfig(hasOlder, hasNewer)) as Promise<MessageNavAction>;
+};
+
+// Message browse menu with search
+export let getMessageBrowseConfig = (hasOlder: boolean, hasNewer: boolean) => {
+  let choices: Choice<MessageBrowseAction>[] = [];
+
+  if (hasOlder) {
+    choices.push({ name: "Load Older Messages", value: "older" });
+  }
+  if (hasNewer) {
+    choices.push({ name: "Load Newer Messages", value: "newer" });
+  }
+
+  choices.push({ name: "Search Messages", value: "search", description: "Search by keyword" });
+  choices.push({ name: "Back to Member", value: "back" });
+
+  return {
+    message: "Navigation:",
+    choices,
+  };
+};
+
+export let promptMessageBrowse = (hasOlder: boolean, hasNewer: boolean): Promise<MessageBrowseAction> => {
+  return withEscapeHandling(select, getMessageBrowseConfig(hasOlder, hasNewer)) as Promise<MessageBrowseAction>;
 };

@@ -153,3 +153,14 @@ In non-debug mode, only show:
 ```
 Error: Unknown Channel
 ```
+
+## Testing UI Features
+
+When implementing UI changes, use `@inquirer/testing` to verify rendered output:
+
+```typescript
+let { getScreen } = await render(select, config);
+expect(getScreen()).toContain("expected visible text");
+```
+
+**Key distinction**: Test `getScreen()` output (what user sees), not config properties (what you pass in). Config properties may not render as expected in all terminal contexts.

@@ -33,6 +33,14 @@ Claude Code can execute multiple agents simultaneously to increase throughput. T
 
 Agent summaries are condensed - often more context-efficient than direct tool calls that dump raw output.
 
+## Workflow Requirements
+
+Parallel agents follow the same workflow as sequential work:
+
+- **TDD applies**: Write tests first, verify they fail, then implement
+- **HTV spikes must be explicit**: If producing throwaway exploration code, mark outputs as "spike - not for commit"
+- **Summaries must include test status**: Agent summaries should note whether tests were written and passing
+
 ## Example Prompts
 
 - "Search for permission handling and UI rendering in parallel"

@@ -18,6 +18,13 @@ import {
   fetchMember,
   updateChannelPermissions,
   applyPermissionOverwrites,
+  searchGuildMembers,
+  fetchGuildMembers,
+  fetchGuildMember,
+  addMemberRole,
+  removeMemberRole,
+  searchMemberMessages,
+  searchMemberMessagesByContent,
   type ApiConfig,
   type Channel,
   type Role,
@@ -26,18 +33,36 @@ import {
   type BotUser,
   type Member,
 } from "./api.js";
-import { formatChannelHeader, formatPermissionOverwrites, formatRecentActivity, formatGuildHeader, renderBannerImage, formatClipboardStatus } from "./display.js";
+import {
+  formatChannelHeader,
+  formatPermissionOverwrites,
+  formatRecentActivity,
+  formatGuildHeader,
+  renderBannerImage,
+  formatClipboardStatus,
+  formatMemberHeader,
+  formatMemberMessage,
+  formatMessagePagination,
+  formatMemberClipboardStatus,
+} from "./display.js";
 import {
   promptChannelSelect,
   promptMainMenu,
   promptRoleSelect,
   promptPermissionEdit,
   promptConfirm,
+  promptTopLevelMenu,
+  promptMemberSelect,
+  promptMemberMenu,
+  promptRoleToggle,
+  promptMessageBrowse,
   type MenuAction,
   type TristateResult,
+  type MemberSelectMode,
+  type MemberSelectValue,
 } from "./ui.js";
 import { encodePermissions, computeChannelPermissions, hasPermission, type PermissionFlag } from "./permissions.js";
-import type { ErrorInfo, ClipboardData } from "./types.js";
+import type { ErrorInfo, ClipboardData, TopLevelAction, GuildMember, MemberClipboard, MemberMenuAction, MessageBrowseAction } from "./types.js";
 
 const EXIT_CODES = {
   SUCCESS: 0,
@@ -248,144 +273,600 @@ let runInteractive = async (
   let currentChannelId: string | undefined;
   let currentChannel: Channel | undefined;
   let clipboard: ClipboardData | null = null;
+  let memberClipboard: MemberClipboard | null = null;
+  let currentMember: GuildMember | undefined;
 
+  // Top-level menu loop
   while (true) {
-    if (debug) console.log("[DEBUG] Main loop iteration, currentChannel:", currentChannel?.name ?? "none");
-
-    if (!currentChannel) {
-      console.clear();
-      if (bannerArt) {
-        console.log(bannerArt);
-      }
-      console.log(formatGuildHeader(guild, botUser));
-      console.log();
-      console.log(formatRecentActivity(channels));
-      console.log();
-      try {
-        if (debug) console.log("[DEBUG] Prompting for channel select...");
-        currentChannelId = await promptChannelSelect(channels);
-        if (debug) console.log(`[DEBUG] Channel selected: ${currentChannelId}`);
-        currentChannel = channels.find((c) => c.id === currentChannelId);
-      } catch (err) {
-        if (debug) console.log(`[DEBUG] Channel select cancelled/error: ${err}`);
-        return EXIT_CODES.USER_CANCELLED;
-      }
-    }
-
-    if (!currentChannel) {
-      console.error("Channel not found");
-      return EXIT_CODES.API_ERROR;
-    }
-
-    let channelMembers = await fetchMembersForChannel(config, guildId, currentChannel, debug);
-
     console.clear();
-    viewPermissions(currentChannel, roles, channelMembers);
+    if (bannerArt) {
+      console.log(bannerArt);
+    }
+    console.log(formatGuildHeader(guild, botUser));
     console.log();
 
-    let botPermissions = computeChannelPermissions(
-      guildId,
-      botMember.roles,
-      botMember.userId,
-      roles,
-      currentChannel.permissionOverwrites
-    );
-    let canEdit = hasPermission(botPermissions, "MANAGE_ROLES");
-    if (debug) console.log(`[DEBUG] canEdit for ${currentChannel.name}: ${canEdit}`);
-
-    if (clipboard) {
-      console.log(formatClipboardStatus(clipboard.sourceChannel.name, clipboard.overwrites.length));
-      console.log();
-    }
-
-    let action: MenuAction;
+    let topLevelAction: TopLevelAction;
     try {
-      if (debug) console.log("[DEBUG] Prompting for main menu...");
-      action = await promptMainMenu(canEdit, clipboard !== null);
-      if (debug) console.log(`[DEBUG] Menu action: ${action}`);
+      if (debug) console.log("[DEBUG] Prompting for top-level menu...");
+      topLevelAction = await promptTopLevelMenu();
+      if (debug) console.log(`[DEBUG] Top-level action: ${topLevelAction}`);
     } catch (err) {
-      if (debug) console.log(`[DEBUG] Main menu cancelled/error: ${err}`);
-      // Escape in main menu goes back to channel select
-      currentChannel = undefined;
-      continue;
+      if (debug) console.log(`[DEBUG] Top-level menu cancelled/error: ${err}`);
+      return EXIT_CODES.USER_CANCELLED;
     }
 
-    switch (action) {
-      case "view":
-        if (debug) console.log("[DEBUG] Refreshing channel...");
-        let refreshResult = await fetchChannel(config, currentChannel.id);
-        if (refreshResult.success) {
-          currentChannel = refreshResult.data;
-        }
-        break;
-      case "edit":
-        if (debug) console.log("[DEBUG] Starting edit flow...");
-        let edited = await editPermissions(config, currentChannel, roles, botPermissions, debug);
-        if (debug) console.log(`[DEBUG] Edit flow returned: ${edited}`);
-        if (edited) {
-          let updatedChannel = await fetchChannel(config, currentChannel.id);
-          if (updatedChannel.success) {
-            currentChannel = updatedChannel.data;
+    switch (topLevelAction) {
+      case "members":
+        // Member management flow
+        currentMember = undefined;
+        let memberMode: MemberSelectMode = "recent";
+        let members: GuildMember[] = [];
+        let membersFetched = false;
+
+        memberLoop: while (true) {
+          if (debug) console.log("[DEBUG] Member loop iteration, currentMember:", currentMember?.user?.username ?? "none");
+
+          if (!currentMember) {
+            console.clear();
+            if (bannerArt) {
+              console.log(bannerArt);
+            }
+            console.log(formatGuildHeader(guild, botUser));
+            console.log();
+
+            // Fetch members if not yet fetched or mode changed
+            if (!membersFetched) {
+              if (memberMode === "recent") {
+                if (debug) console.log("[DEBUG] Fetching recent members...");
+                let result = await fetchGuildMembers(config, guildId, 25);
+                if (!result.success) {
+                  console.error(`Error: ${result.error.message}`);
+                  await new Promise((r) => setTimeout(r, 2000));
+                  break memberLoop;
+                }
+                // Sort by join date descending (newest first)
+                members = result.data.sort((a, b) =>
+                  new Date(b.joinedAt).getTime() - new Date(a.joinedAt).getTime()
+                );
+              } else {
+                // Fetch all members (paginated)
+                if (debug) console.log("[DEBUG] Fetching all members...");
+                let allMembers: GuildMember[] = [];
+                let after: string | undefined;
+                let batchCount = 0;
+                let maxBatches = 10; // Safety limit: 10 * 100 = 1000 members max
+
+                while (batchCount < maxBatches) {
+                  let result = await fetchGuildMembers(config, guildId, 100, after);
+                  if (!result.success) {
+                    console.error(`Error: ${result.error.message}`);
+                    break;
+                  }
+                  if (result.data.length === 0) break;
+                  allMembers.push(...result.data);
+                  after = result.data[result.data.length - 1].user.id;
+                  batchCount++;
+                  if (result.data.length < 100) break; // Last page
+                }
+                members = allMembers;
+              }
+              membersFetched = true;
+            }
+
+            if (members.length === 0) {
+              console.log("\nNo members found.");
+              await new Promise((r) => setTimeout(r, 1500));
+              break memberLoop;
+            }
+
+            let selectResult: MemberSelectValue;
+            try {
+              if (debug) console.log(`[DEBUG] Found ${members.length} members, prompting select...`);
+              selectResult = await promptMemberSelect(members, memberMode);
+              if (debug) console.log(`[DEBUG] Member select result:`, selectResult);
+            } catch (err) {
+              if (debug) console.log(`[DEBUG] Member select cancelled/error: ${err}`);
+              break memberLoop;
+            }
+
+            // Handle the result
+            if (selectResult.type === "back") {
+              break memberLoop;
+            } else if (selectResult.type === "switch") {
+              memberMode = selectResult.to;
+              membersFetched = false; // Trigger refetch
+              continue;
+            }
+
+            // It's a member selection
+            let memberResult = await fetchGuildMember(config, guildId, selectResult.id);
+            if (!memberResult.success) {
+              console.error(`Error: ${memberResult.error.message}`);
+              await new Promise((r) => setTimeout(r, 2000));
+              continue;
+            }
+            currentMember = memberResult.data;
+          }
+
+          if (!currentMember) {
+            console.error("Member not found");
+            break memberLoop;
+          }
+
+          // Check if bot can manage roles
+          let botPermissions = computeChannelPermissions(
+            guildId,
+            botMember.roles,
+            botMember.userId,
+            roles,
+            [] // No channel overwrites for guild-level permission check
+          );
+          let canEdit = hasPermission(botPermissions, "MANAGE_ROLES");
+          if (debug) console.log(`[DEBUG] canEdit roles: ${canEdit}`);
+
+          console.clear();
+          console.log(formatMemberHeader(currentMember, roles));
+          console.log();
+
+          if (memberClipboard) {
+            console.log(formatMemberClipboardStatus(memberClipboard.sourceMember.name, memberClipboard.roles.length));
+            console.log();
+          }
+
+          let memberAction: MemberMenuAction;
+          try {
+            if (debug) console.log("[DEBUG] Prompting for member menu...");
+            memberAction = await promptMemberMenu(canEdit, memberClipboard !== null);
+            if (debug) console.log(`[DEBUG] Member action: ${memberAction}`);
+          } catch (err) {
+            if (debug) console.log(`[DEBUG] Member menu cancelled/error: ${err}`);
+            currentMember = undefined;
+            continue;
+          }
+
+          switch (memberAction) {
+            case "view":
+              // Refresh member data
+              if (debug) console.log("[DEBUG] Refreshing member...");
+              let refreshResult = await fetchGuildMember(config, guildId, currentMember.user.id);
+              if (refreshResult.success) {
+                currentMember = refreshResult.data;
+              }
+              break;
+
+            case "roles":
+              // Role management
+              if (debug) console.log("[DEBUG] Managing roles...");
+              let roleChanges: { add: string[]; remove: string[] };
+              try {
+                roleChanges = await promptRoleToggle(currentMember.roles, roles);
+              } catch (err) {
+                if (debug) console.log(`[DEBUG] Role toggle cancelled: ${err}`);
+                break;
+              }
+
+              if (roleChanges.add.length === 0 && roleChanges.remove.length === 0) {
+                console.log("\nNo role changes selected.");
+                await new Promise((r) => setTimeout(r, 1000));
+                break;
+              }
+
+              console.log(`\nRole changes for ${currentMember.user.globalName ?? currentMember.user.username}:`);
+              if (roleChanges.add.length > 0) {
+                let addNames = roleChanges.add.map((id) => roles.find((r) => r.id === id)?.name ?? id);
+                console.log(`  Add: ${addNames.join(", ")}`);
+              }
+              if (roleChanges.remove.length > 0) {
+                let removeNames = roleChanges.remove.map((id) => roles.find((r) => r.id === id)?.name ?? id);
+                console.log(`  Remove: ${removeNames.join(", ")}`);
+              }
+
+              let confirmRoles: boolean;
+              try {
+                confirmRoles = await promptConfirm("Apply role changes?");
+              } catch {
+                break;
+              }
+
+              if (!confirmRoles) {
+                console.log("Cancelled.");
+                break;
+              }
+
+              // Apply role changes
+              let successCount = 0;
+              let failCount = 0;
+
+              for (let roleId of roleChanges.add) {
+                if (debug) console.log(`[DEBUG] Adding role ${roleId}...`);
+                let result = await addMemberRole(config, guildId, currentMember.user.id, roleId);
+                if (result.success) {
+                  successCount++;
+                } else {
+                  failCount++;
+                  console.log(`  ❌ Failed to add ${roles.find((r) => r.id === roleId)?.name ?? roleId}: ${result.error.message}`);
+                }
+              }
+
+              for (let roleId of roleChanges.remove) {
+                if (debug) console.log(`[DEBUG] Removing role ${roleId}...`);
+                let result = await removeMemberRole(config, guildId, currentMember.user.id, roleId);
+                if (result.success) {
+                  successCount++;
+                } else {
+                  failCount++;
+                  console.log(`  ❌ Failed to remove ${roles.find((r) => r.id === roleId)?.name ?? roleId}: ${result.error.message}`);
+                }
+              }
+
+              if (failCount === 0) {
+                console.log(`\n✅ Applied ${successCount} role changes successfully!`);
+              } else {
+                console.log(`\n⚠️ Applied ${successCount} changes, ${failCount} failed`);
+              }
+
+              // Refresh member
+              let updatedMember = await fetchGuildMember(config, guildId, currentMember.user.id);
+              if (updatedMember.success) {
+                currentMember = updatedMember.data;
+              }
+              await new Promise((r) => setTimeout(r, 1500));
+              break;
+
+            case "messages":
+              // Message browser
+              if (debug) console.log("[DEBUG] Browsing messages...");
+              let messageOffset = 0;
+              let messageLimit = 10;
+              let messageSearchQuery: string | null = null;
+
+              messageLoop: while (true) {
+                if (debug) console.log(`[DEBUG] Fetching messages, offset: ${messageOffset}, search: ${messageSearchQuery}`);
+
+                let messagesResult;
+                if (messageSearchQuery) {
+                  messagesResult = await searchMemberMessagesByContent(
+                    config, guildId, currentMember.user.id, messageSearchQuery, messageLimit, messageOffset
+                  );
+                } else {
+                  messagesResult = await searchMemberMessages(
+                    config, guildId, currentMember.user.id, messageLimit, messageOffset
+                  );
+                }
+
+                if (!messagesResult.success) {
+                  console.error(`Error: ${messagesResult.error.message}`);
+                  await new Promise((r) => setTimeout(r, 2000));
+                  break messageLoop;
+                }
+
+                let { messages, total } = messagesResult.data;
+
+                console.clear();
+                let header = `Messages by ${currentMember.user.globalName ?? currentMember.user.username}`;
+                if (messageSearchQuery) {
+                  header += ` (search: "${messageSearchQuery}")`;
+                }
+                console.log(header);
+                console.log(formatMessagePagination(messageOffset, messageLimit, total));
+                console.log("─".repeat(50));
+                console.log();
+
+                if (messages.length === 0) {
+                  console.log(messageSearchQuery ? "No messages found matching search." : "No messages found.");
+                } else {
+                  // Find channel names for messages
+                  for (let msg of messages) {
+                    let channel = channels.find((c) => c.id === msg.channelId);
+                    console.log(formatMemberMessage(msg, guildId, channel?.name));
+                    console.log();
+                  }
+                }
+
+                let hasOlder = messageOffset + messageLimit < total;
+                let hasNewer = messageOffset > 0;
+
+                let navAction: MessageBrowseAction;
+                try {
+                  navAction = await promptMessageBrowse(hasOlder, hasNewer);
+                } catch (err) {
+                  if (debug) console.log(`[DEBUG] Message nav cancelled: ${err}`);
+                  break messageLoop;
+                }
+
+                switch (navAction) {
+                  case "older":
+                    messageOffset += messageLimit;
+                    break;
+                  case "newer":
+                    messageOffset = Math.max(0, messageOffset - messageLimit);
+                    break;
+                  case "search":
+                    let { input } = await import("@inquirer/prompts");
+                    try {
+                      let query = await input({ message: "Search messages:" });
+                      if (query.trim()) {
+                        messageSearchQuery = query.trim();
+                        messageOffset = 0; // Reset pagination for new search
+                      } else {
+                        messageSearchQuery = null; // Clear search
+                        messageOffset = 0;
+                      }
+                    } catch (err) {
+                      if (debug) console.log(`[DEBUG] Search input cancelled: ${err}`);
+                    }
+                    break;
+                  case "back":
+                    break messageLoop;
+                }
+              }
+              break;
+
+            case "copy":
+              // Copy member roles to clipboard
+              if (debug) console.log("[DEBUG] Copying roles...");
+              memberClipboard = {
+                roles: currentMember.roles,
+                sourceMember: {
+                  id: currentMember.user.id,
+                  name: currentMember.user.globalName ?? currentMember.user.username,
+                },
+                timestamp: Date.now(),
+              };
+              console.log(`\n✅ Copied ${memberClipboard.roles.length} roles from ${memberClipboard.sourceMember.name}`);
+              await new Promise((r) => setTimeout(r, 1500));
+              break;
+
+            case "paste":
+              // Paste roles from clipboard
+              if (debug) console.log("[DEBUG] Pasting roles...");
+              if (!memberClipboard) {
+                console.log("\n❌ No roles in clipboard");
+                await new Promise((r) => setTimeout(r, 1500));
+                break;
+              }
+
+              // Calculate diff: what to add (in clipboard but not on member) and what to remove (on member but not in clipboard)
+              let currentRoleSet = new Set(currentMember.roles);
+              let clipboardRoleSet = new Set(memberClipboard.roles);
+
+              // Filter out @everyone and managed roles
+              let everyoneRoleId = guildId; // @everyone role ID equals guild ID
+              let managedRoleIds = new Set(roles.filter((r) => r.managed).map((r) => r.id));
+
+              let rolesToAdd = memberClipboard.roles.filter(
+                (r) => !currentRoleSet.has(r) && r !== everyoneRoleId && !managedRoleIds.has(r)
+              );
+              let rolesToRemove = currentMember.roles.filter(
+                (r) => !clipboardRoleSet.has(r) && r !== everyoneRoleId && !managedRoleIds.has(r)
+              );
+
+              if (rolesToAdd.length === 0 && rolesToRemove.length === 0) {
+                console.log("\nNo role changes needed (roles already match clipboard).");
+                await new Promise((r) => setTimeout(r, 1500));
+                break;
+              }
+
+              console.log(`\nPaste roles from ${memberClipboard.sourceMember.name} to ${currentMember.user.globalName ?? currentMember.user.username}?`);
+              if (rolesToAdd.length > 0) {
+                let addNames = rolesToAdd.map((id) => roles.find((r) => r.id === id)?.name ?? id);
+                console.log(`  Add: ${addNames.join(", ")}`);
+              }
+              if (rolesToRemove.length > 0) {
+                let removeNames = rolesToRemove.map((id) => roles.find((r) => r.id === id)?.name ?? id);
+                console.log(`  Remove: ${removeNames.join(", ")}`);
+              }
+
+              let confirmPasteRoles: boolean;
+              try {
+                confirmPasteRoles = await promptConfirm("Apply role changes?");
+              } catch {
+                break;
+              }
+
+              if (!confirmPasteRoles) {
+                console.log("Cancelled.");
+                break;
+              }
+
+              let pasteSuccessCount = 0;
+              let pasteFailCount = 0;
+
+              for (let roleId of rolesToAdd) {
+                let result = await addMemberRole(config, guildId, currentMember.user.id, roleId);
+                if (result.success) {
+                  pasteSuccessCount++;
+                } else {
+                  pasteFailCount++;
+                  console.log(`  ❌ Failed to add ${roles.find((r) => r.id === roleId)?.name ?? roleId}: ${result.error.message}`);
+                }
+              }
+
+              for (let roleId of rolesToRemove) {
+                let result = await removeMemberRole(config, guildId, currentMember.user.id, roleId);
+                if (result.success) {
+                  pasteSuccessCount++;
+                } else {
+                  pasteFailCount++;
+                  console.log(`  ❌ Failed to remove ${roles.find((r) => r.id === roleId)?.name ?? roleId}: ${result.error.message}`);
+                }
+              }
+
+              if (pasteFailCount === 0) {
+                console.log(`\n✅ Applied ${pasteSuccessCount} role changes successfully!`);
+              } else {
+                console.log(`\n⚠️ Applied ${pasteSuccessCount} changes, ${pasteFailCount} failed`);
+              }
+
+              // Refresh member
+              let pastedMember = await fetchGuildMember(config, guildId, currentMember.user.id);
+              if (pastedMember.success) {
+                currentMember = pastedMember.data;
+              }
+              await new Promise((r) => setTimeout(r, 2000));
+              break;
+
+            case "change":
+              if (debug) console.log("[DEBUG] Changing member...");
+              currentMember = undefined;
+              break;
+
+            case "exit":
+              if (debug) console.log("[DEBUG] Exiting member flow...");
+              break memberLoop;
           }
         }
         break;
-      case "copy":
-        if (debug) console.log("[DEBUG] Copying permissions...");
-        clipboard = {
-          overwrites: currentChannel.permissionOverwrites,
-          sourceChannel: {
-            id: currentChannel.id,
-            name: currentChannel.name,
-          },
-          timestamp: Date.now(),
-        };
-        console.log(`\n✅ Copied ${clipboard.overwrites.length} permission overwrites from #${currentChannel.name}`);
-        await new Promise((r) => setTimeout(r, 1500));
-        break;
-      case "paste":
-        if (debug) console.log("[DEBUG] Pasting permissions...");
-        if (!clipboard) {
-          console.log("\n❌ No permissions in clipboard");
-          await new Promise((r) => setTimeout(r, 1500));
-          break;
-        }
-        console.log(`\nPaste ${clipboard.overwrites.length} overwrites from #${clipboard.sourceChannel.name} to #${currentChannel.name}?`);
-        let confirmPaste: boolean;
-        try {
-          confirmPaste = await promptConfirm("Apply permissions?");
-        } catch {
-          break;
-        }
-        if (!confirmPaste) {
-          console.log("Cancelled.");
-          break;
-        }
-        if (debug) console.log(`[DEBUG] Applying ${clipboard.overwrites.length} overwrites...`);
-        let pasteResult = await applyPermissionOverwrites(config, currentChannel.id, clipboard.overwrites);
-        if (pasteResult.success) {
-          let { successCount, failures } = pasteResult.data;
-          if (failures.length === 0) {
-            console.log(`\n✅ Applied ${successCount} permission overwrites successfully!`);
-          } else {
-            console.log(`\n⚠️ Applied ${successCount} overwrites, ${failures.length} failed`);
-            for (let failure of failures) {
-              console.log(`  - ${failure.targetId}: ${failure.error.message}`);
+
+      case "exit":
+        if (debug) console.log("[DEBUG] Exiting from top-level menu...");
+        return EXIT_CODES.SUCCESS;
+
+      case "channels":
+        // Channel management flow
+        currentChannel = undefined;
+
+        channelLoop: while (true) {
+          if (debug) console.log("[DEBUG] Channel loop iteration, currentChannel:", currentChannel?.name ?? "none");
+
+          if (!currentChannel) {
+            console.clear();
+            if (bannerArt) {
+              console.log(bannerArt);
+            }
+            console.log(formatGuildHeader(guild, botUser));
+            console.log();
+            console.log(formatRecentActivity(channels));
+            console.log();
+            try {
+              if (debug) console.log("[DEBUG] Prompting for channel select...");
+              currentChannelId = await promptChannelSelect(channels);
+              if (debug) console.log(`[DEBUG] Channel selected: ${currentChannelId}`);
+              currentChannel = channels.find((c) => c.id === currentChannelId);
+            } catch (err) {
+              if (debug) console.log(`[DEBUG] Channel select cancelled/error: ${err}`);
+              // Escape goes back to top-level menu
+              break channelLoop;
             }
           }
-          let updatedChannel = await fetchChannel(config, currentChannel.id);
-          if (updatedChannel.success) {
-            currentChannel = updatedChannel.data;
+
+          if (!currentChannel) {
+            console.error("Channel not found");
+            return EXIT_CODES.API_ERROR;
+          }
+
+          let channelMembers = await fetchMembersForChannel(config, guildId, currentChannel, debug);
+
+          console.clear();
+          viewPermissions(currentChannel, roles, channelMembers);
+          console.log();
+
+          let botPermissions = computeChannelPermissions(
+            guildId,
+            botMember.roles,
+            botMember.userId,
+            roles,
+            currentChannel.permissionOverwrites
+          );
+          let canEdit = hasPermission(botPermissions, "MANAGE_ROLES");
+          if (debug) console.log(`[DEBUG] canEdit for ${currentChannel.name}: ${canEdit}`);
+
+          if (clipboard) {
+            console.log(formatClipboardStatus(clipboard.sourceChannel.name, clipboard.overwrites.length));
+            console.log();
+          }
+
+          let action: MenuAction;
+          try {
+            if (debug) console.log("[DEBUG] Prompting for main menu...");
+            action = await promptMainMenu(canEdit, clipboard !== null);
+            if (debug) console.log(`[DEBUG] Menu action: ${action}`);
+          } catch (err) {
+            if (debug) console.log(`[DEBUG] Main menu cancelled/error: ${err}`);
+            // Escape in main menu goes back to channel select
+            currentChannel = undefined;
+            continue;
+          }
+
+          switch (action) {
+            case "view":
+              if (debug) console.log("[DEBUG] Refreshing channel...");
+              let refreshResult = await fetchChannel(config, currentChannel.id);
+              if (refreshResult.success) {
+                currentChannel = refreshResult.data;
+              }
+              break;
+            case "edit":
+              if (debug) console.log("[DEBUG] Starting edit flow...");
+              let edited = await editPermissions(config, currentChannel, roles, botPermissions, debug);
+              if (debug) console.log(`[DEBUG] Edit flow returned: ${edited}`);
+              if (edited) {
+                let updatedChannel = await fetchChannel(config, currentChannel.id);
+                if (updatedChannel.success) {
+                  currentChannel = updatedChannel.data;
+                }
+              }
+              break;
+            case "copy":
+              if (debug) console.log("[DEBUG] Copying permissions...");
+              clipboard = {
+                overwrites: currentChannel.permissionOverwrites,
+                sourceChannel: {
+                  id: currentChannel.id,
+                  name: currentChannel.name,
+                },
+                timestamp: Date.now(),
+              };
+              console.log(`\n✅ Copied ${clipboard.overwrites.length} permission overwrites from #${currentChannel.name}`);
+              await new Promise((r) => setTimeout(r, 1500));
+              break;
+            case "paste":
+              if (debug) console.log("[DEBUG] Pasting permissions...");
+              if (!clipboard) {
+                console.log("\n❌ No permissions in clipboard");
+                await new Promise((r) => setTimeout(r, 1500));
+                break;
+              }
+              console.log(`\nPaste ${clipboard.overwrites.length} overwrites from #${clipboard.sourceChannel.name} to #${currentChannel.name}?`);
+              let confirmPaste: boolean;
+              try {
+                confirmPaste = await promptConfirm("Apply permissions?");
+              } catch {
+                break;
+              }
+              if (!confirmPaste) {
+                console.log("Cancelled.");
+                break;
+              }
+              if (debug) console.log(`[DEBUG] Applying ${clipboard.overwrites.length} overwrites...`);
+              let pasteResult = await applyPermissionOverwrites(config, currentChannel.id, clipboard.overwrites);
+              if (pasteResult.success) {
+                let { successCount, failures } = pasteResult.data;
+                if (failures.length === 0) {
+                  console.log(`\n✅ Applied ${successCount} permission overwrites successfully!`);
+                } else {
+                  console.log(`\n⚠️ Applied ${successCount} overwrites, ${failures.length} failed`);
+                  for (let failure of failures) {
+                    console.log(`  - ${failure.targetId}: ${failure.error.message}`);
+                  }
+                }
+                let updatedChannel = await fetchChannel(config, currentChannel.id);
+                if (updatedChannel.success) {
+                  currentChannel = updatedChannel.data;
+                }
+              }
+              await new Promise((r) => setTimeout(r, 2000));
+              break;
+            case "change":
+              if (debug) console.log("[DEBUG] Changing channel...");
+              currentChannel = undefined;
+              break;
+            case "exit":
+              if (debug) console.log("[DEBUG] Exiting channel flow...");
+              break channelLoop;
           }
         }
-        await new Promise((r) => setTimeout(r, 2000));
         break;
-      case "change":
-        if (debug) console.log("[DEBUG] Changing channel...");
-        currentChannel = undefined;
-        break;
-      case "exit":
-        if (debug) console.log("[DEBUG] Exiting...");
-        return EXIT_CODES.SUCCESS;
     }
   }
 };

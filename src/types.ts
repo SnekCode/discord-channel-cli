@@ -33,6 +33,7 @@ export type Role = {
   color: number;
   position: number;
   permissions: string;
+  managed?: boolean;
 };
 
 export type PermissionOverwrite = {
@@ -53,6 +54,49 @@ export type Channel = {
 export type ClipboardData = {
   overwrites: PermissionOverwrite[];
   sourceChannel: {
+    id: string;
+    name: string;
+  };
+  timestamp: number;
+};
+
+export type TopLevelAction = "members" | "channels" | "exit";
+
+export type GuildMember = {
+  user: {
+    id: string;
+    username: string;
+    globalName: string | null;
+    avatar: string | null;
+  };
+  nick: string | null;
+  avatar: string | null;
+  roles: string[];
+  joinedAt: string;
+  premiumSince: string | null;
+  pending: boolean;
+  communicationDisabledUntil: string | null;
+};
+
+export type MemberMenuAction = "view" | "roles" | "messages" | "copy" | "paste" | "change" | "exit";
+
+export type MessageBrowseAction = "older" | "newer" | "search" | "back";
+
+export type MemberMessage = {
+  id: string;
+  content: string;
+  timestamp: string;
+  channelId: string;
+  author: {
+    id: string;
+    username: string;
+    globalName: string | null;
+  };
+};
+
+export type MemberClipboard = {
+  roles: string[];
+  sourceMember: {
     id: string;
     name: string;
   };
