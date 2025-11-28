@@ -85,30 +85,50 @@ See [feature-members.md](feature-members.md) for detailed spec.
 ### Features (Parallel-Ready Chunks)
 
 **Chunk A: Types & API** (no deps)
-- [ ] A1: Add member types (GuildMember, MemberMessage, MemberClipboard) `XS`
-- [ ] A2: Add member API functions (fetch, search, role add/remove, messages) `S`
+- [x] A1: Add member types (GuildMember, MemberMessage, MemberClipboard) `XS`
+- [x] A2: Add member API functions (fetch, search, role add/remove, messages) `S`
 
 **Chunk B: Display** (no deps)
-- [ ] B1: Add member display formatters (header, roles, messages, pagination) `S`
+- [x] B1: Add member display formatters (header, roles, messages, pagination) `S`
 
 **Chunk C: UI Prompts** (no deps)
-- [ ] C1: Add promptMemberSelect (search prompt) `S`
-- [ ] C2: Add member menu config and prompt `XS`
-- [ ] C3: Add promptRoleToggle (multi-select with diff) `S`
-- [ ] C4: Add promptMessageNavigation `XS`
+- [x] C1: Add promptMemberSelect (search prompt) `S`
+- [x] C2: Add member menu config and prompt `XS`
+- [x] C3: Add promptRoleToggle (multi-select with diff) `S`
+- [x] C4: Add promptMessageNavigation `XS`
 
 **Chunk D: Top-Level Menu** (no deps)
-- [ ] D1: Add promptTopLevelMenu (Members | Channels | Exit) `S`
-- [ ] D2: Refactor runInteractive() routing `S`
+- [x] D1: Add promptTopLevelMenu (Members | Channels | Exit) `S`
+- [x] D2: Refactor runInteractive() routing `S`
 
 **Chunk E: Integration** (depends on A, B, C, D)
-- [ ] E1: Wire up member selection flow `S`
-- [ ] E2: Wire up role management with clipboard copy/paste `M`
-- [ ] E3: Wire up message browser with pagination `M`
+- [x] E1: Wire up member selection flow `S`
+- [x] E2: Wire up role management with clipboard copy/paste `M`
+- [x] E3: Wire up message browser with pagination `M`
 
 ### Dependencies
 
 - Phase 2.5 complete
+
+## Phase 3.5: UX Polish
+
+**Goal:** Improve UI/UX with better controls and test coverage
+**Success Criteria:** Intuitive keyboard controls, robust test coverage, no API errors
+
+### Features
+
+- [x] Custom checkbox-filter prompt with inline type-to-filter `S`
+- [x] DRY refactor: shared prompt-utils.ts for tristate and checkbox-filter `S`
+- [x] Switch toggle key from space to left/right arrows (space now filters) `S`
+- [x] Fix tristate arrow directions (right=allow, left=deny) `XS`
+- [x] Fix message search 400 error (cap limit to Discord max 25) `XS`
+- [x] Dynamic message list scaling to terminal height `XS`
+- [x] Double Ctrl+C to exit application `S`
+- [x] Improve test coverage (+87 tests, 167→260 total) `M`
+
+### Dependencies
+
+- Phase 3 complete
 
 ## Phase 4: Distribution
 
