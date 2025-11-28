@@ -137,16 +137,16 @@ See [feature-members.md](feature-members.md) for detailed spec.
 
 ### Features
 
-- [ ] npm package configuration `S`
-- [ ] CLI bin setup `XS`
-- [ ] README with usage examples `S`
-- [ ] GitHub repository setup `S`
-- [ ] npm publish workflow `S`
+- [x] npm package configuration `S`
+- [x] CLI bin setup `XS`
+- [x] README with usage examples `S`
+- [x] GitHub repository setup `S`
+- [x] npm publish workflow (manual) `S`
 
 ### Dependencies
 
 - Phase 3 complete
-- npm account
+- npm account (for publishing)
 
 ---
 
