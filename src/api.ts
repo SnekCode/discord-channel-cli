@@ -260,6 +260,12 @@ export type BotUser = {
   username: string;
 };
 
+export type Member = {
+  id: string;
+  username: string;
+  nick: string | null;
+};
+
 export let fetchBotMember = async (
   config: ApiConfig,
   guildId: string
@@ -356,6 +362,29 @@ export let fetchBotUser = async (
     data: {
       id: String(data.id),
       username: String(data.username),
+    },
+  };
+};
+
+export let fetchMember = async (
+  config: ApiConfig,
+  guildId: string,
+  memberId: string
+): Promise<Result<Member>> => {
+  let response = await apiRequest(config, `/guilds/${guildId}/members/${memberId}`);
+  if (!response.success) return response;
+
+  let data = response.data as {
+    user: { id: string; username: string };
+    nick?: string | null;
+  };
+
+  return {
+    success: true,
+    data: {
+      id: String(data.user.id),
+      username: String(data.user.username),
+      nick: data.nick ?? null,
     },
   };
 };

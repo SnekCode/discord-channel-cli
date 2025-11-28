@@ -15,6 +15,7 @@ import {
   fetchGuild,
   fetchBotUser,
   fetchBannerImage,
+  fetchMember,
   updateChannelPermissions,
   type ApiConfig,
   type Channel,
@@ -22,6 +23,7 @@ import {
   type BotMember,
   type Guild,
   type BotUser,
+  type Member,
 } from "./api.js";
 import { formatChannelHeader, formatPermissionOverwrites, formatRecentActivity, formatGuildHeader, renderBannerImage } from "./display.js";
 import {
@@ -53,9 +55,29 @@ let printError = (error: ErrorInfo, debug: boolean): void => {
   }
 };
 
-let viewPermissions = (channel: Channel, roles: Role[]): void => {
+let viewPermissions = (channel: Channel, roles: Role[], members: Map<string, Member>): void => {
   console.log(formatChannelHeader(channel.name, channel.type, channel.id));
-  console.log(formatPermissionOverwrites(channel.permissionOverwrites, roles));
+  console.log(formatPermissionOverwrites(channel.permissionOverwrites, roles, members));
+};
+
+let fetchMembersForChannel = async (
+  config: ApiConfig,
+  guildId: string,
+  channel: Channel,
+  debug: boolean
+): Promise<Map<string, Member>> => {
+  let members = new Map<string, Member>();
+  let memberOverwrites = channel.permissionOverwrites.filter((o) => o.type === 1);
+
+  for (let overwrite of memberOverwrites) {
+    if (debug) console.log(`[DEBUG] Fetching member ${overwrite.id}`);
+    let result = await fetchMember(config, guildId, overwrite.id);
+    if (result.success) {
+      members.set(overwrite.id, result.data);
+    }
+  }
+
+  return members;
 };
 
 let editPermissions = async (
@@ -253,8 +275,10 @@ let runInteractive = async (
       return EXIT_CODES.API_ERROR;
     }
 
+    let channelMembers = await fetchMembersForChannel(config, guildId, currentChannel, debug);
+
     console.clear();
-    viewPermissions(currentChannel, roles);
+    viewPermissions(currentChannel, roles, channelMembers);
     console.log();
 
     let botPermissions = computeChannelPermissions(
@@ -337,7 +361,8 @@ let runNonInteractive = async (
     return EXIT_CODES.API_ERROR;
   }
 
-  viewPermissions(channel, rolesResult.data);
+  let members = await fetchMembersForChannel(config, channel.guildId, channel, debug);
+  viewPermissions(channel, rolesResult.data, members);
   return EXIT_CODES.SUCCESS;
 };
 

@@ -2,7 +2,7 @@
  * Display formatting for terminal output
  */
 
-import type { PermissionOverwrite, Role, Channel, Guild, BotUser } from "./api.js";
+import type { PermissionOverwrite, Role, Channel, Guild, BotUser, Member } from "./api.js";
 import { decodePermissions } from "./permissions.js";
 
 const COLORS = {
@@ -20,9 +20,17 @@ let findRoleName = (roleId: string, roles: Role[]): string => {
   return role ? role.name : `Unknown Role (${roleId})`;
 };
 
+let formatMemberName = (memberId: string, members: Map<string, Member>): string => {
+  let member = members.get(memberId);
+  if (!member) return memberId;
+  let display = member.nick ? `${member.nick} / ${member.username}` : member.username;
+  return `${display} -- ${memberId}`;
+};
+
 export let formatPermissionOverwrites = (
   overwrites: PermissionOverwrite[],
-  roles: Role[]
+  roles: Role[],
+  members?: Map<string, Member>
 ): string => {
   if (overwrites.length === 0) {
     return `${COLORS.dim}No permission overwrites${COLORS.reset}`;
@@ -34,7 +42,7 @@ export let formatPermissionOverwrites = (
     let targetName =
       overwrite.type === 0
         ? `${COLORS.cyan}[Role]${COLORS.reset} ${COLORS.bold}${findRoleName(overwrite.id, roles)}${COLORS.reset}`
-        : `${COLORS.cyan}[Member]${COLORS.reset} ${COLORS.bold}${overwrite.id}${COLORS.reset}`;
+        : `${COLORS.cyan}[Member]${COLORS.reset} ${COLORS.bold}${formatMemberName(overwrite.id, members ?? new Map())}${COLORS.reset}`;
 
     lines.push(targetName);
 

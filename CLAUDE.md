@@ -173,6 +173,12 @@ Refactor when clearly beneficial, driven by DRY and SOLID principles. Mention wh
 
 Explain in detail what went wrong and why, then pass to Feedback agent for analysis and action.
 
+### Parallel Agents
+
+For complex exploration or multi-part research tasks, request parallel agent execution to increase throughput.
+
+See [docs/parallel-agents.md](docs/parallel-agents.md) for patterns and tradeoffs.
+
 ## Discord API Config
 
 Environment variables via `.env` file (gitignored):
