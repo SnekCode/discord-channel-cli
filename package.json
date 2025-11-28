@@ -13,6 +13,9 @@
     "dev": "tsc --watch",
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
+    "test:coverage": "node --experimental-vm-modules node_modules/jest/bin/jest.js --coverage --coverageReporters=json-summary --coverageReporters=text",
+    "coverage:check": "node scripts/coverage-check.js",
+    "coverage:record": "node scripts/coverage-record.js",
     "prepare": "husky"
   },
   "engines": {

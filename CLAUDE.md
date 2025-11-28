@@ -99,13 +99,22 @@ Pragmatic - use well-maintained packages that save significant time. Avoid unnec
 
 ### Commits
 
-Flow: Code -> Typecheck -> Local Tests -> Human Review -> Commit
+Flow: Code → Typecheck → Tests + Coverage → Review (with coverage check) → Commit
 
 - Small, incremental commits after each feature
 - Human reviews changes before commit is made
 - `tsc` must pass before commit is ready
 - `npm run test` must pass before commit is ready
 - Never push automatically
+
+**Coverage tracking:**
+
+Pre-commit hook runs tests with coverage and displays comparison to previous commit:
+- Tracks both line coverage and function coverage independently
+- Green = maintained or improved, Red = dropped (per metric)
+- Informational only, does not block commit
+
+Post-commit hook records coverage keyed by commit hash in `coverage-history.json`.
 
 Review all changes: `git diff`
 
@@ -163,7 +172,7 @@ await expect(answer).resolves.toEqual("expected value");
 - API response parsing (external data can't be trusted)
 - UI interactions (selection, filtering, multi-select)
 
-No arbitrary coverage targets.
+No arbitrary coverage targets, but new code should not lower overall coverage.
 
 ### Refactoring
 

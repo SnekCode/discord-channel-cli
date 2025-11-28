@@ -3,6 +3,7 @@ dist/
 .env
 *.log
 .DS_Store
+coverage/
 
 # example shell
 channel_permissions.sh
