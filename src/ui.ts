@@ -130,8 +130,12 @@ export let getMainMenuConfig = (canEdit: boolean, hasClipboard: boolean = false)
     { name: "Exit", value: "exit" as MenuAction }
   );
 
+  let message = hasClipboard
+    ? "What would you like to do? (clipboard: ready)"
+    : "What would you like to do?";
+
   return {
-    message: "What would you like to do?",
+    message,
     choices,
   };
 };
