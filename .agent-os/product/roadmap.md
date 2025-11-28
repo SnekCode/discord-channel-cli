@@ -64,7 +64,7 @@
 
 **Chunk C: UI Enhancements** (no deps)
 - [x] C1: Add `/` prefix detection to search `source` function for vim-style filtering `S`
-- [ ] C2: Add clipboard status indicator to menu message `XS`
+- [x] C2: Add clipboard status line above menu `XS`
 
 **Chunk D: Integration** (depends on A, B)
 - [x] D1: Wire up copy action in index.ts switch (store to in-memory clipboard) `S`
