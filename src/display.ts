@@ -2,7 +2,7 @@
  * Display formatting for terminal output
  */
 
-import type { PermissionOverwrite, Role } from "./api.js";
+import type { PermissionOverwrite, Role, Channel } from "./api.js";
 import { decodePermissions } from "./permissions.js";
 
 const COLORS = {
@@ -88,4 +88,66 @@ let getChannelTypeName = (type: number): string => {
     default:
       return `Type ${type}`;
   }
+};
+
+let getChannelTypeIcon = (type: number): string => {
+  switch (type) {
+    case 0:
+      return "#";
+    case 2:
+      return "🔊";
+    case 4:
+      return "📁";
+    case 5:
+      return "📢";
+    case 13:
+      return "🎭";
+    case 15:
+      return "💬";
+    default:
+      return "?";
+  }
+};
+
+let snowflakeToTimestamp = (snowflake: string): number => {
+  return Number((BigInt(snowflake) >> 22n) + 1420070400000n);
+};
+
+let formatTimeAgo = (timestamp: number): string => {
+  let seconds = Math.floor((Date.now() - timestamp) / 1000);
+
+  if (seconds < 60) return `${seconds}s ago`;
+  let minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ago`;
+  let hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  let days = Math.floor(hours / 24);
+  if (days < 30) return `${days}d ago`;
+  let months = Math.floor(days / 30);
+  return `${months}mo ago`;
+};
+
+export let formatRecentActivity = (channels: Channel[], limit: number = 5): string => {
+  let textChannels = channels
+    .filter((c) => c.lastMessageId && (c.type === 0 || c.type === 5 || c.type === 15))
+    .map((c) => ({
+      name: c.name,
+      type: c.type,
+      timestamp: snowflakeToTimestamp(c.lastMessageId!),
+    }))
+    .sort((a, b) => b.timestamp - a.timestamp)
+    .slice(0, limit);
+
+  if (textChannels.length === 0) {
+    return `${COLORS.dim}No recent activity${COLORS.reset}`;
+  }
+
+  let lines = [`${COLORS.yellow}Recent Activity:${COLORS.reset}`];
+  for (let ch of textChannels) {
+    let icon = getChannelTypeIcon(ch.type);
+    let timeAgo = formatTimeAgo(ch.timestamp);
+    lines.push(`  ${icon} ${ch.name.padEnd(20)} ${COLORS.dim}${timeAgo}${COLORS.reset}`);
+  }
+
+  return lines.join("\n");
 };

@@ -181,5 +181,16 @@ describe("ui", () => {
 
       expect(kickMembers?.state).toBe("deny");
     });
+
+    it("filters to only bot permissions when provided", () => {
+      let botPerms = "1025"; // CREATE_INSTANT_INVITE (1) + VIEW_CHANNEL (1024)
+
+      let choices = buildPermissionChoices(undefined, botPerms);
+
+      expect(choices.length).toBe(2);
+      expect(choices.map((c) => c.name)).toContain("CREATE_INSTANT_INVITE");
+      expect(choices.map((c) => c.name)).toContain("VIEW_CHANNEL");
+      expect(choices.map((c) => c.name)).not.toContain("KICK_MEMBERS");
+    });
   });
 });

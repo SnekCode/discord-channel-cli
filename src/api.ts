@@ -20,6 +20,7 @@ export type Channel = {
   guildId: string;
   position: number;
   permissionOverwrites: PermissionOverwrite[];
+  lastMessageId?: string;
 };
 
 export type Role = {
@@ -61,6 +62,7 @@ export let parseChannelResponse = (data: unknown): Result<Channel> => {
       guildId: String(raw.guild_id ?? ""),
       position: Number(raw.position ?? 0),
       permissionOverwrites: parsePermissionOverwrites(raw.permission_overwrites),
+      lastMessageId: raw.last_message_id ? String(raw.last_message_id) : undefined,
     },
   };
 };
@@ -186,6 +188,7 @@ export let parseChannelsResponse = (data: unknown): Result<Channel[]> => {
     guildId: String(item.guild_id ?? ""),
     position: Number(item.position ?? 0),
     permissionOverwrites: parsePermissionOverwrites(item.permission_overwrites),
+    lastMessageId: item.last_message_id ? String(item.last_message_id) : undefined,
   }));
 
   return { success: true, data: channels };

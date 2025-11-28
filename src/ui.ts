@@ -146,16 +146,21 @@ export let promptRoleSelect = (roles: Role[]) => {
 };
 
 export let buildPermissionChoices = (
-  currentOverwrite: PermissionOverwrite | undefined
+  currentOverwrite: PermissionOverwrite | undefined,
+  botPermissions?: string
 ): TristateChoice[] => {
   let allowPerms = currentOverwrite ? decodePermissions(currentOverwrite.allow) : [];
   let denyPerms = currentOverwrite ? decodePermissions(currentOverwrite.deny) : [];
+  let botPerms = botPermissions ? decodePermissions(botPermissions) : null;
 
-  return Object.keys(PERMISSION_FLAGS).map((perm) => {
+  let permKeys = Object.keys(PERMISSION_FLAGS) as PermissionFlag[];
+  let filteredPerms = botPerms ? permKeys.filter((p) => botPerms.includes(p)) : permKeys;
+
+  return filteredPerms.map((perm) => {
     let state: PermissionState = "default";
-    if (allowPerms.includes(perm as PermissionFlag)) {
+    if (allowPerms.includes(perm)) {
       state = "allow";
-    } else if (denyPerms.includes(perm as PermissionFlag)) {
+    } else if (denyPerms.includes(perm)) {
       state = "deny";
     }
     return {
@@ -169,15 +174,21 @@ export let buildPermissionChoices = (
 export let promptPermissionEdit = (
   roleName: string,
   channelName: string,
-  currentOverwrite: PermissionOverwrite | undefined
+  currentOverwrite: PermissionOverwrite | undefined,
+  botPermissions?: string
 ): Promise<TristateResult> => {
-  let choices = buildPermissionChoices(currentOverwrite);
-  let message = `Edit permissions for ${roleName} on #${channelName}:`;
+  let choices = buildPermissionChoices(currentOverwrite, botPermissions);
+  let totalPerms = Object.keys(PERMISSION_FLAGS).length;
+  let availableCount = choices.length;
+  let countNote = availableCount < totalPerms
+    ? ` (${availableCount}/${totalPerms} available to bot)`
+    : "";
+  let message = `Edit permissions for ${roleName} on #${channelName}${countNote}:`;
   return withEscapeHandling(createTristatePrompt, { message, choices });
 };
 
 export { type TristateResult };
 
-export let promptConfirm = (message: string) => {
-  return withEscapeHandling(confirm, { message, default: false });
+export let promptConfirm = (message: string, defaultValue: boolean = true) => {
+  return withEscapeHandling(confirm, { message, default: defaultValue });
 };

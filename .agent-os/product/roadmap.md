@@ -15,8 +15,11 @@
 - [x] src/cli.ts - Environment and CLI arg parsing `S`
 - [x] src/display.ts - Terminal output formatting `S`
 - [x] View permissions feature (non-interactive) `S`
-- [ ] src/ui.ts - Inquirer prompts (fuzzy select, multi-select) `M`
-- [ ] src/index.ts - Interactive shell and main menu `M`
+- [x] src/ui.ts - Inquirer prompts (fuzzy select, tristate) `M`
+- [x] src/index.ts - Interactive shell and main menu `M`
+- [x] Edit permissions with 3-state selector `M`
+- [x] Escape key back navigation `S`
+- [x] Recent activity display `S`
 
 ### Dependencies
 
@@ -34,7 +37,8 @@
 - [x] Comprehensive error handling with Result pattern `S`
 - [x] Debug mode (--debug flag) with request/response logging `S`
 - [x] Semantic exit codes `XS`
-- [ ] Input validation and user feedback `S`
+- [x] Input validation and user feedback `S`
+- [ ] Guild header display (name, member count, online count, bot info) `S`
 - [ ] Permission inheritance display (show effective permissions) `M`
 
 ### Dependencies

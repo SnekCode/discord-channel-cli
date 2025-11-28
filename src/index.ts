@@ -18,7 +18,7 @@ import {
   type Role,
   type BotMember,
 } from "./api.js";
-import { formatChannelHeader, formatPermissionOverwrites } from "./display.js";
+import { formatChannelHeader, formatPermissionOverwrites, formatRecentActivity } from "./display.js";
 import {
   promptChannelSelect,
   promptMainMenu,
@@ -57,6 +57,7 @@ let editPermissions = async (
   config: ApiConfig,
   channel: Channel,
   roles: Role[],
+  botPermissions: string,
   debug: boolean
 ): Promise<boolean> => {
   let roleId: string;
@@ -79,7 +80,7 @@ let editPermissions = async (
   let permResult: TristateResult;
   try {
     if (debug) console.log("[DEBUG] Prompting for permission edit...");
-    permResult = await promptPermissionEdit(roleName, channel.name, currentOverwrite);
+    permResult = await promptPermissionEdit(roleName, channel.name, currentOverwrite, botPermissions);
     if (debug) console.log(`[DEBUG] Permission edit done: allow=${permResult.allow.length}, deny=${permResult.deny.length}`);
   } catch (err) {
     if (debug) console.log(`[DEBUG] Permission edit cancelled/error: ${err}`);
@@ -119,28 +120,14 @@ let editPermissions = async (
   });
 
   if (!result.success) {
-    console.error(`Error: ${result.error.message}`);
+    console.error(`\n❌ Error: ${result.error.message}`);
+    await new Promise((r) => setTimeout(r, 2000));
     return false;
   }
 
-  console.log("Permissions updated successfully!");
+  console.log("\n✅ Permissions updated successfully!");
+  await new Promise((r) => setTimeout(r, 1500));
   return true;
-};
-
-let canEditChannel = (
-  guildId: string,
-  botMember: BotMember,
-  roles: Role[],
-  channel: Channel
-): boolean => {
-  let effectivePermissions = computeChannelPermissions(
-    guildId,
-    botMember.roles,
-    botMember.userId,
-    roles,
-    channel.permissionOverwrites
-  );
-  return hasPermission(effectivePermissions, "MANAGE_ROLES");
 };
 
 let runInteractive = async (
@@ -148,12 +135,15 @@ let runInteractive = async (
   guildId: string,
   debug: boolean
 ): Promise<number> => {
+  process.stdout.write("Loading...");
+
   if (debug) {
-    console.log(`[DEBUG] Fetching channels for guild ${guildId}`);
+    console.log(`\n[DEBUG] Fetching channels for guild ${guildId}`);
   }
 
   let channelsResult = await fetchGuildChannels(config, guildId);
   if (!channelsResult.success) {
+    console.log();
     printError(channelsResult.error, debug);
     return EXIT_CODES.API_ERROR;
   }
@@ -166,6 +156,7 @@ let runInteractive = async (
 
   let rolesResult = await fetchGuildRoles(config, guildId);
   if (!rolesResult.success) {
+    console.log();
     printError(rolesResult.error, debug);
     return EXIT_CODES.API_ERROR;
   }
@@ -178,6 +169,7 @@ let runInteractive = async (
 
   let botMemberResult = await fetchBotMember(config, guildId);
   if (!botMemberResult.success) {
+    console.log();
     printError(botMemberResult.error, debug);
     return EXIT_CODES.API_ERROR;
   }
@@ -191,6 +183,9 @@ let runInteractive = async (
     if (debug) console.log("[DEBUG] Main loop iteration, currentChannel:", currentChannel?.name ?? "none");
 
     if (!currentChannel) {
+      console.clear();
+      console.log(formatRecentActivity(channels));
+      console.log();
       try {
         if (debug) console.log("[DEBUG] Prompting for channel select...");
         currentChannelId = await promptChannelSelect(channels);
@@ -207,11 +202,18 @@ let runInteractive = async (
       return EXIT_CODES.API_ERROR;
     }
 
-    console.log();
+    console.clear();
     viewPermissions(currentChannel, roles);
     console.log();
 
-    let canEdit = canEditChannel(guildId, botMember, roles, currentChannel);
+    let botPermissions = computeChannelPermissions(
+      guildId,
+      botMember.roles,
+      botMember.userId,
+      roles,
+      currentChannel.permissionOverwrites
+    );
+    let canEdit = hasPermission(botPermissions, "MANAGE_ROLES");
     if (debug) console.log(`[DEBUG] canEdit for ${currentChannel.name}: ${canEdit}`);
 
     let action: MenuAction;
@@ -236,7 +238,7 @@ let runInteractive = async (
         break;
       case "edit":
         if (debug) console.log("[DEBUG] Starting edit flow...");
-        let edited = await editPermissions(config, currentChannel, roles, debug);
+        let edited = await editPermissions(config, currentChannel, roles, botPermissions, debug);
         if (debug) console.log(`[DEBUG] Edit flow returned: ${edited}`);
         if (edited) {
           let updatedChannel = await fetchChannel(config, currentChannel.id);

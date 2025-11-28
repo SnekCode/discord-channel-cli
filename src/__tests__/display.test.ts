@@ -4,7 +4,7 @@
  * Tests for formatting channel permissions for terminal output.
  */
 
-import { formatPermissionOverwrites } from "../display.js";
+import { formatPermissionOverwrites, formatRecentActivity } from "../display.js";
 import type { Channel, Role, PermissionOverwrite } from "../api.js";
 
 describe("display", () => {
@@ -77,6 +77,93 @@ describe("display", () => {
 
       expect(result).toContain("Unknown Role");
       expect(result).toContain("unknown-id");
+    });
+  });
+
+  describe("formatRecentActivity", () => {
+    let makeChannel = (name: string, type: number, lastMessageId?: string): Channel => ({
+      id: `ch-${name}`,
+      name,
+      type,
+      guildId: "guild1",
+      position: 0,
+      permissionOverwrites: [],
+      lastMessageId,
+    });
+
+    it("shows recent text channels sorted by activity", () => {
+      let now = Date.now();
+      let older = ((BigInt(now - 3600000) - 1420070400000n) << 22n).toString();
+      let newer = ((BigInt(now - 60000) - 1420070400000n) << 22n).toString();
+
+      let channels = [
+        makeChannel("old-channel", 0, older),
+        makeChannel("new-channel", 0, newer),
+      ];
+
+      let result = formatRecentActivity(channels);
+
+      expect(result).toContain("Recent Activity");
+      expect(result).toContain("new-channel");
+      expect(result).toContain("old-channel");
+      expect(result.indexOf("new-channel")).toBeLessThan(result.indexOf("old-channel"));
+    });
+
+    it("limits to specified number of channels", () => {
+      let now = Date.now();
+      let channels = [1, 2, 3, 4, 5, 6].map((i) => {
+        let snowflake = ((BigInt(now - i * 1000) - 1420070400000n) << 22n).toString();
+        return makeChannel(`channel-${i}`, 0, snowflake);
+      });
+
+      let result = formatRecentActivity(channels, 3);
+
+      expect(result).toContain("channel-1");
+      expect(result).toContain("channel-2");
+      expect(result).toContain("channel-3");
+      expect(result).not.toContain("channel-4");
+    });
+
+    it("excludes voice channels and categories", () => {
+      let now = Date.now();
+      let snowflake = ((BigInt(now) - 1420070400000n) << 22n).toString();
+
+      let channels = [
+        makeChannel("text", 0, snowflake),
+        makeChannel("voice", 2, snowflake),
+        makeChannel("category", 4, snowflake),
+      ];
+
+      let result = formatRecentActivity(channels);
+
+      expect(result).toContain("text");
+      expect(result).not.toContain("voice");
+      expect(result).not.toContain("category");
+    });
+
+    it("shows message when no activity", () => {
+      let result = formatRecentActivity([]);
+
+      expect(result).toContain("No recent activity");
+    });
+
+    it("formats time ago correctly", () => {
+      let now = Date.now();
+      let secondsAgo = ((BigInt(now - 30000) - 1420070400000n) << 22n).toString();
+      let minutesAgo = ((BigInt(now - 300000) - 1420070400000n) << 22n).toString();
+      let hoursAgo = ((BigInt(now - 7200000) - 1420070400000n) << 22n).toString();
+
+      let channels = [
+        makeChannel("seconds", 0, secondsAgo),
+        makeChannel("minutes", 0, minutesAgo),
+        makeChannel("hours", 0, hoursAgo),
+      ];
+
+      let result = formatRecentActivity(channels);
+
+      expect(result).toMatch(/\d+s ago/);
+      expect(result).toMatch(/\d+m ago/);
+      expect(result).toMatch(/\d+h ago/);
     });
   });
 });
