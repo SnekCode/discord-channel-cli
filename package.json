@@ -27,7 +27,6 @@
   "license": "ISC",
   "dependencies": {
     "@inquirer/prompts": "^8.0.1",
-    "asciify-image": "^0.1.10",
     "dotenv": "^17.2.3",
     "terminal-image": "^4.1.0"
   },
