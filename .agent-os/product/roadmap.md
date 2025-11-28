@@ -39,11 +39,41 @@
 - [x] Semantic exit codes `XS`
 - [x] Input validation and user feedback `S`
 - [x] Guild header display (name, member count, online count, bot info) `S`
+- [x] Guild banner image display `S`
+- [x] Member info display for permission overwrites `S`
 - [ ] Permission inheritance display (show effective permissions) `M`
 
 ### Dependencies
 
 - Phase 1 complete
+
+## Phase 2.5: Copy/Paste Permissions
+
+**Goal:** Copy permissions from one channel and paste to another
+**Success Criteria:** Can copy all overwrites from source channel, paste to target channel
+
+### Features (Parallel-Ready Chunks)
+
+**Chunk A: Data Layer** (no deps)
+- [ ] A1: Add `ClipboardData` type to types.ts `XS`
+- [ ] A2: Add `applyPermissionOverwrites()` to api.ts (loops updateChannelPermissions) `XS`
+
+**Chunk B: Menu Actions** (no deps)
+- [ ] B1: Extend `MenuAction` type with "copy" | "paste" `XS`
+- [ ] B2: Update `getMainMenuConfig()` with copy/paste options `XS`
+
+**Chunk C: UI Enhancements** (no deps)
+- [ ] C1: Add `/` prefix detection to search `source` function for vim-style filtering `S`
+- [ ] C2: Add clipboard status indicator to menu message `XS`
+
+**Chunk D: Integration** (depends on A, B)
+- [ ] D1: Wire up copy action in index.ts switch (store to in-memory clipboard) `S`
+- [ ] D2: Wire up paste action with confirmation prompt `S`
+- [ ] D3: Add paste progress/result feedback `XS`
+
+### Dependencies
+
+- Phase 2 in progress
 
 ## Phase 3: Distribution
 
