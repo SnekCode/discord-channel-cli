@@ -26,7 +26,7 @@ import {
   type BotUser,
   type Member,
 } from "./api.js";
-import { formatChannelHeader, formatPermissionOverwrites, formatRecentActivity, formatGuildHeader, renderBannerImage } from "./display.js";
+import { formatChannelHeader, formatPermissionOverwrites, formatRecentActivity, formatGuildHeader, renderBannerImage, formatClipboardStatus } from "./display.js";
 import {
   promptChannelSelect,
   promptMainMenu,
@@ -292,6 +292,11 @@ let runInteractive = async (
     );
     let canEdit = hasPermission(botPermissions, "MANAGE_ROLES");
     if (debug) console.log(`[DEBUG] canEdit for ${currentChannel.name}: ${canEdit}`);
+
+    if (clipboard) {
+      console.log(formatClipboardStatus(clipboard.sourceChannel.name, clipboard.overwrites.length));
+      console.log();
+    }
 
     let action: MenuAction;
     try {

@@ -4,7 +4,7 @@
  * Tests for formatting channel permissions for terminal output.
  */
 
-import { formatPermissionOverwrites, formatRecentActivity, formatGuildHeader } from "../display.js";
+import { formatPermissionOverwrites, formatRecentActivity, formatGuildHeader, formatClipboardStatus } from "../display.js";
 import type { Channel, Role, PermissionOverwrite, Guild, BotUser } from "../api.js";
 
 describe("display", () => {
@@ -211,6 +211,16 @@ describe("display", () => {
       expect(result).toMatch(/The Snake Hole/);
       expect(result).toMatch(/16 members.*6 online/);
       expect(result).toMatch(/Bot:.*Poke Game Server/);
+    });
+  });
+
+  describe("formatClipboardStatus", () => {
+    it("shows channel name and overwrite count", () => {
+      let result = formatClipboardStatus("general", 5);
+
+      expect(result).toContain("Clipboard");
+      expect(result).toContain("#general");
+      expect(result).toContain("5 overwrites");
     });
   });
 });

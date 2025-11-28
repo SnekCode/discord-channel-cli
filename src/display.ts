@@ -175,3 +175,7 @@ export let renderBannerImage = async (buffer: Buffer): Promise<string> => {
     preserveAspectRatio: true,
   });
 };
+
+export let formatClipboardStatus = (channelName: string, overwriteCount: number): string => {
+  return `${COLORS.cyan}Clipboard:${COLORS.reset} #${channelName} (${overwriteCount} overwrites)`;
+};
