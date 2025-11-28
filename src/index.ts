@@ -14,6 +14,7 @@ import {
   fetchBotMember,
   fetchGuild,
   fetchBotUser,
+  fetchBannerImage,
   updateChannelPermissions,
   type ApiConfig,
   type Channel,
@@ -22,7 +23,7 @@ import {
   type Guild,
   type BotUser,
 } from "./api.js";
-import { formatChannelHeader, formatPermissionOverwrites, formatRecentActivity, formatGuildHeader } from "./display.js";
+import { formatChannelHeader, formatPermissionOverwrites, formatRecentActivity, formatGuildHeader, renderBannerImage } from "./display.js";
 import {
   promptChannelSelect,
   promptMainMenu,
@@ -206,6 +207,21 @@ let runInteractive = async (
 
   let botUser = botUserResult.data;
 
+  let bannerArt: string | null = null;
+  if (guild.banner) {
+    if (debug) {
+      console.log(`[DEBUG] Fetching guild banner`);
+    }
+    let bannerResult = await fetchBannerImage(guildId, guild.banner);
+    if (bannerResult.success) {
+      try {
+        bannerArt = await renderBannerImage(bannerResult.data);
+      } catch (err) {
+        if (debug) console.log(`[DEBUG] Failed to render banner: ${err}`);
+      }
+    }
+  }
+
   let currentChannelId: string | undefined;
   let currentChannel: Channel | undefined;
 
@@ -214,6 +230,9 @@ let runInteractive = async (
 
     if (!currentChannel) {
       console.clear();
+      if (bannerArt) {
+        console.log(bannerArt);
+      }
       console.log(formatGuildHeader(guild, botUser));
       console.log();
       console.log(formatRecentActivity(channels));

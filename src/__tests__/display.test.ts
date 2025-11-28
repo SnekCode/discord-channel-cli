@@ -173,6 +173,7 @@ describe("display", () => {
       name: "The Snake Hole",
       memberCount: 16,
       onlineCount: 6,
+      banner: null,
     };
 
     let mockBot: BotUser = {

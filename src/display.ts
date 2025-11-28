@@ -158,3 +158,12 @@ export let formatGuildHeader = (guild: Guild, bot: BotUser): string => {
     `${guild.memberCount} members (${guild.onlineCount} online) • Bot: ${bot.username}`,
   ].join("\n");
 };
+
+export let renderBannerImage = async (buffer: Buffer): Promise<string> => {
+  let terminalImage = await import("terminal-image");
+  return terminalImage.default.buffer(buffer, {
+    width: "120%",
+    height: 15,
+    preserveAspectRatio: true,
+  });
+};

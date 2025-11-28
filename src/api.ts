@@ -252,6 +252,7 @@ export type Guild = {
   name: string;
   memberCount: number;
   onlineCount: number;
+  banner: string | null;
 };
 
 export type BotUser = {
@@ -298,6 +299,7 @@ export let fetchGuild = async (
   let data = response.data as {
     id: string;
     name: string;
+    banner?: string | null;
     approximate_member_count?: number;
     approximate_presence_count?: number;
   };
@@ -309,8 +311,36 @@ export let fetchGuild = async (
       name: String(data.name),
       memberCount: data.approximate_member_count ?? 0,
       onlineCount: data.approximate_presence_count ?? 0,
+      banner: data.banner ?? null,
     },
   };
+};
+
+export let fetchBannerImage = async (
+  guildId: string,
+  bannerId: string
+): Promise<Result<Buffer>> => {
+  let url = `https://cdn.discordapp.com/banners/${guildId}/${bannerId}.png?size=480`;
+
+  try {
+    let response = await fetch(url);
+    if (!response.ok) {
+      return {
+        success: false,
+        error: makeError(`Failed to fetch banner: ${response.status}`, { url }),
+      };
+    }
+    let buffer = Buffer.from(await response.arrayBuffer());
+    return { success: true, data: buffer };
+  } catch (err) {
+    return {
+      success: false,
+      error: makeError("Failed to fetch banner image", {
+        url,
+        error: err instanceof Error ? err.message : String(err),
+      }),
+    };
+  }
 };
 
 export let fetchBotUser = async (
