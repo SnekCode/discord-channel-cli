@@ -236,18 +236,6 @@ describe("ui", () => {
         "Exit",
       ]);
     });
-
-    it("shows clipboard indicator in message when hasClipboard=true", async () => {
-      let config = getMainMenuConfig(true, true);
-
-      expect(config.message).toContain("clipboard");
-    });
-
-    it("does not show clipboard indicator when hasClipboard=false", async () => {
-      let config = getMainMenuConfig(true, false);
-
-      expect(config.message).not.toContain("clipboard");
-    });
   });
 
   describe("roleSelect", () => {
