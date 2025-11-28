@@ -49,3 +49,12 @@ export type Channel = {
   guild_id?: string;
   permission_overwrites?: PermissionOverwrite[];
 };
+
+export type ClipboardData = {
+  overwrites: PermissionOverwrite[];
+  sourceChannel: {
+    id: string;
+    name: string;
+  };
+  timestamp: number;
+};

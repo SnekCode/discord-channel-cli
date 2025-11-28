@@ -80,12 +80,25 @@ export let getChannelSelectConfig = (channels: Channel[]) => {
   let choices = channels.map((channel) => ({
     name: `${getChannelTypeIcon(channel.type)} ${channel.name}`,
     value: channel.id,
+    rawName: channel.name,
   }));
 
   return {
     message: "Select a channel:",
     source: async (input: string | undefined) => {
       if (!input) return choices;
+
+      if (input.startsWith("/")) {
+        let pattern = input.slice(1);
+        if (!pattern) return choices;
+        try {
+          let regex = new RegExp(pattern, "i");
+          return choices.filter((c) => regex.test(c.rawName));
+        } catch {
+          return [];
+        }
+      }
+
       let lower = input.toLowerCase();
       return choices.filter((c) => c.name.toLowerCase().includes(lower));
     },
@@ -96,15 +109,20 @@ export let promptChannelSelect = (channels: Channel[]) => {
   return withEscapeHandling(search, getChannelSelectConfig(channels));
 };
 
-export type MenuAction = "view" | "edit" | "change" | "exit";
+export type MenuAction = "view" | "edit" | "copy" | "paste" | "change" | "exit";
 
-export let getMainMenuConfig = (canEdit: boolean) => {
+export let getMainMenuConfig = (canEdit: boolean, hasClipboard: boolean = false) => {
   let choices = [
     { name: "View permissions", value: "view" as MenuAction },
   ];
 
   if (canEdit) {
     choices.push({ name: "Edit permissions", value: "edit" as MenuAction });
+    choices.push({ name: "Copy permissions", value: "copy" as MenuAction });
+  }
+
+  if (canEdit && hasClipboard) {
+    choices.push({ name: "Paste permissions", value: "paste" as MenuAction });
   }
 
   choices.push(
@@ -121,8 +139,8 @@ export let getMainMenuConfig = (canEdit: boolean) => {
 // Legacy config for tests
 export let mainMenuConfig = getMainMenuConfig(true);
 
-export let promptMainMenu = (canEdit: boolean = true) => {
-  return withEscapeHandling(select, getMainMenuConfig(canEdit)) as Promise<MenuAction>;
+export let promptMainMenu = (canEdit: boolean = true, hasClipboard: boolean = false) => {
+  return withEscapeHandling(select, getMainMenuConfig(canEdit, hasClipboard)) as Promise<MenuAction>;
 };
 
 export let getRoleSelectConfig = (roles: Role[]) => {

@@ -17,6 +17,7 @@ import {
   fetchBannerImage,
   fetchMember,
   updateChannelPermissions,
+  applyPermissionOverwrites,
   type ApiConfig,
   type Channel,
   type Role,
@@ -36,7 +37,7 @@ import {
   type TristateResult,
 } from "./ui.js";
 import { encodePermissions, computeChannelPermissions, hasPermission, type PermissionFlag } from "./permissions.js";
-import type { ErrorInfo } from "./types.js";
+import type { ErrorInfo, ClipboardData } from "./types.js";
 
 const EXIT_CODES = {
   SUCCESS: 0,
@@ -246,6 +247,7 @@ let runInteractive = async (
 
   let currentChannelId: string | undefined;
   let currentChannel: Channel | undefined;
+  let clipboard: ClipboardData | null = null;
 
   while (true) {
     if (debug) console.log("[DEBUG] Main loop iteration, currentChannel:", currentChannel?.name ?? "none");
@@ -294,7 +296,7 @@ let runInteractive = async (
     let action: MenuAction;
     try {
       if (debug) console.log("[DEBUG] Prompting for main menu...");
-      action = await promptMainMenu(canEdit);
+      action = await promptMainMenu(canEdit, clipboard !== null);
       if (debug) console.log(`[DEBUG] Menu action: ${action}`);
     } catch (err) {
       if (debug) console.log(`[DEBUG] Main menu cancelled/error: ${err}`);
@@ -321,6 +323,56 @@ let runInteractive = async (
             currentChannel = updatedChannel.data;
           }
         }
+        break;
+      case "copy":
+        if (debug) console.log("[DEBUG] Copying permissions...");
+        clipboard = {
+          overwrites: currentChannel.permissionOverwrites,
+          sourceChannel: {
+            id: currentChannel.id,
+            name: currentChannel.name,
+          },
+          timestamp: Date.now(),
+        };
+        console.log(`\n✅ Copied ${clipboard.overwrites.length} permission overwrites from #${currentChannel.name}`);
+        await new Promise((r) => setTimeout(r, 1500));
+        break;
+      case "paste":
+        if (debug) console.log("[DEBUG] Pasting permissions...");
+        if (!clipboard) {
+          console.log("\n❌ No permissions in clipboard");
+          await new Promise((r) => setTimeout(r, 1500));
+          break;
+        }
+        console.log(`\nPaste ${clipboard.overwrites.length} overwrites from #${clipboard.sourceChannel.name} to #${currentChannel.name}?`);
+        let confirmPaste: boolean;
+        try {
+          confirmPaste = await promptConfirm("Apply permissions?");
+        } catch {
+          break;
+        }
+        if (!confirmPaste) {
+          console.log("Cancelled.");
+          break;
+        }
+        if (debug) console.log(`[DEBUG] Applying ${clipboard.overwrites.length} overwrites...`);
+        let pasteResult = await applyPermissionOverwrites(config, currentChannel.id, clipboard.overwrites);
+        if (pasteResult.success) {
+          let { successCount, failures } = pasteResult.data;
+          if (failures.length === 0) {
+            console.log(`\n✅ Applied ${successCount} permission overwrites successfully!`);
+          } else {
+            console.log(`\n⚠️ Applied ${successCount} overwrites, ${failures.length} failed`);
+            for (let failure of failures) {
+              console.log(`  - ${failure.targetId}: ${failure.error.message}`);
+            }
+          }
+          let updatedChannel = await fetchChannel(config, currentChannel.id);
+          if (updatedChannel.success) {
+            currentChannel = updatedChannel.data;
+          }
+        }
+        await new Promise((r) => setTimeout(r, 2000));
         break;
       case "change":
         if (debug) console.log("[DEBUG] Changing channel...");

@@ -9,6 +9,7 @@ import { search, select } from "@inquirer/prompts";
 import {
   getChannelSelectConfig,
   mainMenuConfig,
+  getMainMenuConfig,
   getRoleSelectConfig,
   buildPermissionChoices,
 } from "../ui.js";
@@ -83,6 +84,91 @@ describe("ui", () => {
       events.keypress("enter");
       await expect(answer).resolves.toBe("222");
     });
+
+    describe("regex filtering", () => {
+      let regexTestChannels: Channel[] = [
+        {
+          id: "1",
+          name: "general-chat",
+          type: 0,
+          guildId: "999",
+          position: 0,
+          permissionOverwrites: [],
+        },
+        {
+          id: "2",
+          name: "general-voice",
+          type: 2,
+          guildId: "999",
+          position: 1,
+          permissionOverwrites: [],
+        },
+        {
+          id: "3",
+          name: "announcements",
+          type: 5,
+          guildId: "999",
+          position: 2,
+          permissionOverwrites: [],
+        },
+        {
+          id: "4",
+          name: "mod-admin",
+          type: 0,
+          guildId: "999",
+          position: 3,
+          permissionOverwrites: [],
+        },
+        {
+          id: "5",
+          name: "admin-logs",
+          type: 0,
+          guildId: "999",
+          position: 4,
+          permissionOverwrites: [],
+        },
+      ];
+
+      it("normal input matches channels containing text (existing behavior)", async () => {
+        let config = getChannelSelectConfig(regexTestChannels);
+        let result = await config.source("gen");
+
+        expect(result.length).toBe(2);
+        expect(result.map((c) => c.value)).toContain("1");
+        expect(result.map((c) => c.value)).toContain("2");
+      });
+
+      it("/^general matches only channels starting with general", async () => {
+        let config = getChannelSelectConfig(regexTestChannels);
+        let result = await config.source("/^general");
+
+        expect(result.length).toBe(2);
+        expect(result.map((c) => c.value)).toContain("1");
+        expect(result.map((c) => c.value)).toContain("2");
+      });
+
+      it("/admin$ matches only channels ending with admin", async () => {
+        let config = getChannelSelectConfig(regexTestChannels);
+        let result = await config.source("/admin$");
+
+        expect(result.length).toBe(1);
+        expect(result[0].value).toBe("4");
+      });
+
+      it("invalid regex like /[invalid returns empty results", async () => {
+        let config = getChannelSelectConfig(regexTestChannels);
+        let result = await config.source("/[invalid");
+
+        expect(result.length).toBe(0);
+      });
+
+      it("just / with no pattern returns all choices", async () => {
+        let config = getChannelSelectConfig(regexTestChannels);
+        let result = await config.source("/");
+
+        expect(result.length).toBe(5);
+      });
+    });
   });
 
   describe("mainMenu", () => {
@@ -103,9 +189,52 @@ describe("ui", () => {
       events.keypress("down");
       events.keypress("down");
       events.keypress("down");
+      events.keypress("down");
       events.keypress("enter");
 
       await expect(answer).resolves.toBe("exit");
+    });
+
+    it("includes Copy permissions when canEdit is true", async () => {
+      let config = getMainMenuConfig(true);
+      let { getScreen } = await render(select, config);
+
+      expect(getScreen()).toContain("Copy permissions");
+    });
+
+    it("excludes Copy permissions when canEdit is false", async () => {
+      let config = getMainMenuConfig(false);
+      let { getScreen } = await render(select, config);
+
+      expect(getScreen()).not.toContain("Copy permissions");
+    });
+
+    it("includes Paste permissions when canEdit=true AND hasClipboard=true", async () => {
+      let config = getMainMenuConfig(true, true);
+      let { getScreen } = await render(select, config);
+
+      expect(getScreen()).toContain("Paste permissions");
+    });
+
+    it("excludes Paste permissions when hasClipboard=false", async () => {
+      let config = getMainMenuConfig(true, false);
+      let { getScreen } = await render(select, config);
+
+      expect(getScreen()).not.toContain("Paste permissions");
+    });
+
+    it("has correct menu order: View -> Edit -> Copy -> Paste -> Change -> Exit", async () => {
+      let config = getMainMenuConfig(true, true);
+      let choiceNames = config.choices.map((c) => c.name);
+
+      expect(choiceNames).toEqual([
+        "View permissions",
+        "Edit permissions",
+        "Copy permissions",
+        "Paste permissions",
+        "Change channel",
+        "Exit",
+      ]);
     });
   });
 

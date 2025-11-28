@@ -388,3 +388,47 @@ export let fetchMember = async (
     },
   };
 };
+
+export type ApplyOverwritesResult = {
+  successCount: number;
+  failures: Array<{
+    targetId: string;
+    error: ErrorInfo;
+  }>;
+};
+
+export let applyPermissionOverwrites = async (
+  config: ApiConfig,
+  targetChannelId: string,
+  overwrites: PermissionOverwrite[]
+): Promise<Result<ApplyOverwritesResult>> => {
+  let successCount = 0;
+  let failures: Array<{ targetId: string; error: ErrorInfo }> = [];
+
+  for (let overwrite of overwrites) {
+    let result = await updateChannelPermissions(config, {
+      channelId: targetChannelId,
+      targetId: overwrite.id,
+      type: overwrite.type,
+      allow: overwrite.allow,
+      deny: overwrite.deny,
+    });
+
+    if (result.success) {
+      successCount++;
+    } else {
+      failures.push({
+        targetId: overwrite.id,
+        error: result.error,
+      });
+    }
+  }
+
+  return {
+    success: true,
+    data: {
+      successCount,
+      failures,
+    },
+  };
+};

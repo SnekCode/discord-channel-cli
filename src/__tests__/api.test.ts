@@ -5,7 +5,8 @@
  * Tests validate our parsing and Result pattern handling.
  */
 
-import { parseChannelResponse, parseRolesResponse, parseChannelsResponse } from "../api.js";
+import { jest } from "@jest/globals";
+import { parseChannelResponse, parseRolesResponse, parseChannelsResponse, applyPermissionOverwrites, ApiConfig, PermissionOverwrite } from "../api.js";
 import channelFixture from "./fixtures/channel-254763091240288256.json" with { type: "json" };
 import rolesFixture from "./fixtures/guild-roles-254763091240288256.json" with { type: "json" };
 import channelsFixture from "./fixtures/guild-channels-254763091240288256.json" with { type: "json" };
@@ -122,6 +123,74 @@ describe("api", () => {
       expect(result.success).toBe(false);
       if (!result.success) {
         expect(result.error.code).toBe("API_ERROR");
+      }
+    });
+  });
+
+  describe("applyPermissionOverwrites", () => {
+    let mockConfig: ApiConfig = { token: "test-token" };
+    let targetChannelId = "123456789";
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it("returns success with correct count when all overwrites succeed", async () => {
+      let overwrites: PermissionOverwrite[] = [
+        { id: "role1", type: 0, allow: "1024", deny: "0" },
+        { id: "role2", type: 0, allow: "2048", deny: "0" },
+        { id: "user1", type: 1, allow: "0", deny: "1024" },
+      ];
+
+      jest.spyOn(global, "fetch").mockResolvedValue(
+        new Response(null, { status: 204 })
+      );
+
+      let result = await applyPermissionOverwrites(mockConfig, targetChannelId, overwrites);
+
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.successCount).toBe(3);
+        expect(result.data.failures).toHaveLength(0);
+      }
+    });
+
+    it("continues on failure and reports failures with error info", async () => {
+      let overwrites: PermissionOverwrite[] = [
+        { id: "role1", type: 0, allow: "1024", deny: "0" },
+        { id: "role2", type: 0, allow: "2048", deny: "0" },
+        { id: "role3", type: 0, allow: "4096", deny: "0" },
+      ];
+
+      let callCount = 0;
+      jest.spyOn(global, "fetch").mockImplementation(async () => {
+        callCount++;
+        if (callCount === 2) {
+          return new Response(JSON.stringify({ message: "Missing Permissions" }), { status: 403 });
+        }
+        return new Response(null, { status: 204 });
+      });
+
+      let result = await applyPermissionOverwrites(mockConfig, targetChannelId, overwrites);
+
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.successCount).toBe(2);
+        expect(result.data.failures).toHaveLength(1);
+        expect(result.data.failures[0].targetId).toBe("role2");
+        expect(result.data.failures[0].error).toBeDefined();
+      }
+    });
+
+    it("handles empty overwrites array", async () => {
+      let overwrites: PermissionOverwrite[] = [];
+
+      let result = await applyPermissionOverwrites(mockConfig, targetChannelId, overwrites);
+
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.successCount).toBe(0);
+        expect(result.data.failures).toHaveLength(0);
       }
     });
   });
