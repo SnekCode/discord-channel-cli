@@ -4,6 +4,25 @@
 
 import * as readline from "node:readline";
 import { search, select, confirm } from "@inquirer/prompts";
+
+// Double Ctrl+C to exit - configurable threshold in ms
+export const DOUBLE_CTRLC_THRESHOLD_MS = 500;
+let lastCtrlCTime = 0;
+
+// Reset Ctrl+C state - exported for testing
+export let resetCtrlCState = () => {
+  lastCtrlCTime = 0;
+};
+
+// Check if this Ctrl+C should trigger exit (double press within threshold)
+// Returns true if should exit, false if should just abort prompt
+export let checkDoubleCtrlC = (now: number = Date.now()): boolean => {
+  if (now - lastCtrlCTime < DOUBLE_CTRLC_THRESHOLD_MS) {
+    return true;
+  }
+  lastCtrlCTime = now;
+  return false;
+};
 import type { Channel, Role, PermissionOverwrite } from "./api.js";
 import type { TopLevelAction, GuildMember, MemberMenuAction, MemberMessage } from "./types.js";
 import type { Role as TypesRole } from "./types.js";
@@ -32,8 +51,16 @@ let withEscapeHandling = <T, C>(
     process.stdin.setRawMode(true);
   }
 
-  let keypressHandler = (_chunk: unknown, key: { name?: string }) => {
+  let keypressHandler = (_chunk: unknown, key: { name?: string; ctrl?: boolean }) => {
     if (key?.name === "escape") {
+      controller.abort();
+    } else if (key?.name === "c" && key?.ctrl) {
+      if (checkDoubleCtrlC()) {
+        // Double Ctrl+C - exit application
+        cleanup();
+        process.exit(0);
+      }
+      // Single Ctrl+C - abort current prompt (like escape)
       controller.abort();
     }
   };

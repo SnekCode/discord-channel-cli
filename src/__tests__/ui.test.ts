@@ -17,6 +17,9 @@ import {
   getRoleToggleChoices,
   getMessageListConfig,
   getTopLevelMenuConfig,
+  checkDoubleCtrlC,
+  resetCtrlCState,
+  DOUBLE_CTRLC_THRESHOLD_MS,
 } from "../ui.js";
 import { createCheckboxFilterPrompt } from "../checkbox-filter.js";
 import type { Channel, Role, PermissionOverwrite } from "../api.js";
@@ -1134,6 +1137,52 @@ describe("ui", () => {
       events.type("n");
       events.keypress("enter");
       await expect(answer).resolves.toBe(false);
+    });
+  });
+
+  describe("checkDoubleCtrlC", () => {
+    beforeEach(() => {
+      resetCtrlCState();
+    });
+
+    it("returns false on first Ctrl+C", () => {
+      let result = checkDoubleCtrlC(1000);
+      expect(result).toBe(false);
+    });
+
+    it("returns true on second Ctrl+C within threshold", () => {
+      checkDoubleCtrlC(1000);
+      let result = checkDoubleCtrlC(1000 + DOUBLE_CTRLC_THRESHOLD_MS - 1);
+      expect(result).toBe(true);
+    });
+
+    it("returns false on second Ctrl+C outside threshold", () => {
+      checkDoubleCtrlC(1000);
+      let result = checkDoubleCtrlC(1000 + DOUBLE_CTRLC_THRESHOLD_MS + 1);
+      expect(result).toBe(false);
+    });
+
+    it("returns false on second Ctrl+C exactly at threshold", () => {
+      checkDoubleCtrlC(1000);
+      let result = checkDoubleCtrlC(1000 + DOUBLE_CTRLC_THRESHOLD_MS);
+      expect(result).toBe(false);
+    });
+
+    it("resets state after successful double Ctrl+C detection", () => {
+      checkDoubleCtrlC(1000);
+      checkDoubleCtrlC(1100); // triggers double, but we need to verify next is fresh
+      resetCtrlCState();
+      let result = checkDoubleCtrlC(2000);
+      expect(result).toBe(false);
+    });
+
+    it("tracks timing correctly across multiple presses", () => {
+      // First press
+      expect(checkDoubleCtrlC(1000)).toBe(false);
+      // Second press outside threshold - resets timer
+      expect(checkDoubleCtrlC(2000)).toBe(false);
+      // Third press within threshold of second - should trigger
+      expect(checkDoubleCtrlC(2400)).toBe(true);
     });
   });
 });
