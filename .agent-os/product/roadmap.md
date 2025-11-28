@@ -55,21 +55,21 @@
 ### Features (Parallel-Ready Chunks)
 
 **Chunk A: Data Layer** (no deps)
-- [ ] A1: Add `ClipboardData` type to types.ts `XS`
-- [ ] A2: Add `applyPermissionOverwrites()` to api.ts (loops updateChannelPermissions) `XS`
+- [x] A1: Add `ClipboardData` type to types.ts `XS`
+- [x] A2: Add `applyPermissionOverwrites()` to api.ts (loops updateChannelPermissions) `XS`
 
 **Chunk B: Menu Actions** (no deps)
-- [ ] B1: Extend `MenuAction` type with "copy" | "paste" `XS`
-- [ ] B2: Update `getMainMenuConfig()` with copy/paste options `XS`
+- [x] B1: Extend `MenuAction` type with "copy" | "paste" `XS`
+- [x] B2: Update `getMainMenuConfig()` with copy/paste options `XS`
 
 **Chunk C: UI Enhancements** (no deps)
-- [ ] C1: Add `/` prefix detection to search `source` function for vim-style filtering `S`
+- [x] C1: Add `/` prefix detection to search `source` function for vim-style filtering `S`
 - [ ] C2: Add clipboard status indicator to menu message `XS`
 
 **Chunk D: Integration** (depends on A, B)
-- [ ] D1: Wire up copy action in index.ts switch (store to in-memory clipboard) `S`
-- [ ] D2: Wire up paste action with confirmation prompt `S`
-- [ ] D3: Add paste progress/result feedback `XS`
+- [x] D1: Wire up copy action in index.ts switch (store to in-memory clipboard) `S`
+- [x] D2: Wire up paste action with confirmation prompt `S`
+- [x] D3: Add paste progress/result feedback `XS`
 
 ### Dependencies
 
